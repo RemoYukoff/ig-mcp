@@ -64,7 +64,7 @@ async function listAccounts() {
   return text(lines.join('\n'));
 }
 
-async function uploadStory({ path, account, audience, question }) {
+async function uploadStory({ path, account, audience, question, poll, slider, countdown }) {
   const { session, error } = await pickSession(account);
   if (error) return fail(error);
   const file = resolve(path);
@@ -72,17 +72,25 @@ async function uploadStory({ path, account, audience, question }) {
   if (!mime) return fail(`Formato no soportado: ${extname(file) || 'sin extensión'}. Por ahora solo imágenes .png o .jpg (el video no está capturado todavía).`);
   const { size } = await stat(file);
   if (size > 30 * 1024 * 1024) return fail(`La imagen pesa ${(size / 1e6).toFixed(1)} MB; el máximo es 30 MB.`);
+  if (countdown && !(new Date(countdown.end).getTime() > Date.now())) return fail(`countdown.end tiene que ser una fecha futura (llegó "${countdown.end}").`);
+
+  const stickers = [
+    question && { type: 'question', ...question },
+    poll && { type: 'poll', ...poll },
+    slider && { type: 'slider', ...slider },
+    countdown && { type: 'countdown', ...countdown },
+  ].filter(Boolean);
 
   const up = await api.uploadPhoto(session, await readFile(file), mime);
   if (up.error) return fail(up.loginRequired ? EXPIRED : `Falló la subida: ${up.error}`);
 
-  const stickerFields = question
-    ? api.questionSticker({ text: question.text, slot: question.slot, box: question.box, profilePicUrl: session.profilePicUrl })
-    : null;
+  const stickerFields = api.stickerFields(stickers, { profilePicUrl: session.profilePicUrl });
   const r = await api.configureStory(session, up.uploadId, { besties: audience === 'besties', stickerFields });
   if (r.error) return fail(r.loginRequired ? EXPIRED : `Falló la publicación: ${r.error}`);
   const who = audience === 'besties' ? 'Mejores amigos' : 'todos los seguidores';
-  return text(`Historia publicada en @${session.username} para ${who}${question ? `, con la pregunta "${question.text}"` : ''} (id ${r.postId}, ${r.state}).`);
+  const names = { question: 'pregunta', poll: 'encuesta', slider: 'deslizador', countdown: 'cuenta regresiva' };
+  const with_ = stickers.length ? `, con ${stickers.map((s) => names[s.type]).join(', ')}` : '';
+  return text(`Historia publicada en @${session.username} para ${who}${with_} (id ${r.postId}, ${r.state}).`);
 }
 
 async function listStories({ account }) {
@@ -94,7 +102,10 @@ async function listStories({ account }) {
   return text(r.items.map((it) => `${localTime(it.takenAt)} · ${it.audience === 'besties' ? 'Mejores amigos' : 'pública'} · id ${it.id}${it.questions.length ? ` · pregunta: "${it.questions.join('", "')}"` : ''}`).join('\n'));
 }
 
-const server = new McpServer({ name: 'ig-mcp', version: '0.2.0' });
+const SLOT = z.array(z.number()).min(4).max(5);
+const SLOT_DOC = 'Hueco del diseño en px de 1080×1920: [left, top, ancho, alto, grados], como el div del HTML.';
+
+const server = new McpServer({ name: 'ig-mcp', version: '0.3.0' });
 
 server.registerTool('import_session', {
   description: 'Importa la sesión de la app de Instagram desde una captura de research/ (por defecto research/run/reqs.out): toma los headers del último request autenticado, comprueba que funcione y la guarda por usuario. Correrla después de capturar con la sesión iniciada en el emulador, o cuando otra tool diga que la sesión venció. No devuelve tokens.',
@@ -109,18 +120,30 @@ server.registerTool('list_accounts', {
 }, listAccounts);
 
 server.registerTool('upload_story', {
-  description: 'Publica ya una imagen (.png o .jpg, 1080×1920) como historia de Instagram por la API de la app. audience "besties" la publica solo para Mejores amigos (para pruebas). question agrega el sticker de pregunta de Instagram, que lo dibuja Instagram: la imagen va limpia. Publicar es visible: pedir OK al usuario antes de publicar para todos.',
+  description: 'Publica ya una imagen (.png o .jpg, 1080×1920) como historia de Instagram por la API de la app. audience "besties" la publica solo para Mejores amigos (para pruebas). question, poll, slider y countdown agregan esos stickers de Instagram (se pueden combinar); los dibuja Instagram en el hueco slot: la imagen va limpia. Publicar es visible: pedir OK al usuario antes de publicar para todos.',
   inputSchema: {
     path: z.string().describe('Ruta absoluta a la imagen'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @). Opcional si el proyecto fija IG_MCP_ACCOUNT o si hay una sola sesión'),
     audience: z.enum(['public', 'besties']).default('public').describe('public: todos los seguidores; besties: Mejores amigos'),
     question: z.object({
-      text: z.string().min(1).describe('La pregunta del sticker'),
-      slot: z.array(z.number()).min(4).max(5).optional()
-        .describe('Hueco del diseño en px de 1080×1920: [left, top, ancho, alto, grados], como el div del HTML. La tarjeta blanca queda centrada ahí con ese ancho; el alto lo pone Instagram según las líneas del texto'),
-      box: z.array(z.number()).min(4).max(5).optional()
-        .describe('Caja cruda en vez de slot: [centro x, centro y, ancho, alto] en fracciones de la pantalla + grados'),
-    }).optional().describe('Sticker de pregunta (docs/STICKERS.md)'),
+      text: z.string().min(1).describe('La pregunta'),
+      slot: SLOT.describe(SLOT_DOC + ' La tarjeta blanca queda centrada ahí con ese ancho; el alto lo pone Instagram según las líneas del texto (~0,51 × ancho con una línea)'),
+    }).optional().describe('Sticker de pregunta'),
+    poll: z.object({
+      question: z.string().describe('Título de la encuesta'),
+      options: z.array(z.string().min(1)).min(2).max(4).describe('Opciones (2 a 4)'),
+      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero; con 3 opciones la forma natural es ~1,06 : 1'),
+    }).optional().describe('Sticker de encuesta'),
+    slider: z.object({
+      question: z.string().describe('Texto arriba del deslizador'),
+      emoji: z.string().default('😍').describe('Emoji del deslizador'),
+      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero; forma natural ~2,1 : 1'),
+    }).optional().describe('Sticker de deslizador con emoji'),
+    countdown: z.object({
+      text: z.string().min(1).describe('Título de la cuenta regresiva'),
+      end: z.string().describe('Fecha y hora de fin, ISO 8601 con zona (ej. 2026-12-24T21:00:00-03:00)'),
+      slot: SLOT.describe(SLOT_DOC + ' Tiene proporción fija ~1,695 : 1: queda lo más grande que entra en el hueco, centrada'),
+    }).optional().describe('Sticker de cuenta regresiva'),
   },
 }, uploadStory);
 

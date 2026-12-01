@@ -12,8 +12,13 @@ Caja de cada sticker, en fracciones de 1080×1920: `x`, `y` (centro), `width`,
 del centro), `z` (orden), y `scale_x`/`scale_y`, que se copian de la captura y
 se escalan con el ancho.
 
+En `upload_story` cada sticker se pide con `slot`: el hueco del diseño en px
+de 1080×1920 (`[left, top, ancho, alto, grados]`, como un `div` con
+`transform: rotate()`); `lib/app-api.mjs` lo pasa a la caja de cada tipo
+según lo de abajo.
+
 Las medidas salen de historias de calibración publicadas para Mejores amigos
-sobre `research/calibracion/grid.html` (caja pedida 648×384 en 540,960) y
+sobre `research/calibracion/grid.html` (ver `research/README.md`) y
 vistas en el iPhone y en el emulador (`research/run/calibracion/`, 2026-12-01).
 Los modelos son los que manda la app de Android 446.0.0.0.17.
 
@@ -66,7 +71,8 @@ deslizador salió con el texto espejado.
 
 - Además, en el body: `internal_features: "poll_sticker_v2"`.
 - `width` y `height` se respetan los dos, centrado en (`x`, `y`): pedido
-  220×207 → 220×207.
+  220×207 → 220×207. Con 3 opciones la forma natural es ~1,06 : 1.
+- `slot` → la caja es el hueco tal cual.
 
 ## Deslizador con emoji (`emoji_slider_<emoji>`)
 
@@ -77,6 +83,8 @@ deslizador salió con el texto espejado.
 
 - El emoji va también en el id (`emoji_slider_😍`).
 - `width` y `height` se respetan los dos, centrado: pedido 381×180 → 381×179.
+  Forma natural ~2,1 : 1.
+- `slot` → la caja es el hueco tal cual.
 
 ## Cuenta regresiva (`countdown_sticker_time`)
 
@@ -91,6 +99,8 @@ deslizador salió con el texto espejado.
 - Sin `countdown_id` Instagram crea una cuenta regresiva nueva.
 - **Manda el alto**: el ancho sale de una proporción fija (~1,70). Pedido
   354×259 → 440×259; pedido 709×413 → 697×413. Centrado en (`x`, `y`).
+- `slot` → la caja más grande con proporción 1,695 que entra en el hueco,
+  centrada (alto = mín(alto, ancho / 1,695)).
 
 ## Mención
 

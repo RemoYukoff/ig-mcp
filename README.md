@@ -3,7 +3,8 @@
 MCP para publicar historias de Instagram con la API interna de la app de
 Android: los mismos requests que manda la app, capturados con Frida y
 replicados directo contra `i.instagram.com`. Publica para todos o solo para
-**Mejores amigos**, y con el **sticker de pregunta** de Instagram.
+**Mejores amigos**, con los stickers de **pregunta**, **encuesta**,
+**deslizador** y **cuenta regresiva** de Instagram.
 
 El repo trae también el entorno de investigación con el que se sacan esos
 requests ([`research/`](research/README.md)): un emulador Android con root,
@@ -35,7 +36,7 @@ iniciar sesión en la app dentro del emulador, capturar y correr
 | --- | --- |
 | `import_session` | Toma la sesión de la app (headers e ids del dispositivo) del último request autenticado de una captura (`research/run/reqs.out` por defecto), comprueba que Instagram la acepte y la guarda por usuario. |
 | `list_accounts` | Cuentas con sesión importada y si Instagram todavía la acepta. |
-| `upload_story` | Publica ya una imagen (`.png`/`.jpg`, 1080×1920). `audience`: `public` o `besties` (Mejores amigos). `question`: sticker de pregunta, con `text` y la posición en `slot` (px del diseño: left, top, ancho, alto, grados) o `box` (fracciones). `account` es opcional con una sola sesión o con `IG_MCP_ACCOUNT`. |
+| `upload_story` | Publica ya una imagen (`.png`/`.jpg`, 1080×1920). `audience`: `public` o `besties` (Mejores amigos). Stickers (combinables): `question` (`text`), `poll` (`question`, `options`), `slider` (`question`, `emoji`), `countdown` (`text`, `end`), cada uno con `slot`: el hueco del diseño en px (left, top, ancho, alto, grados). `account` es opcional con una sola sesión o con `IG_MCP_ACCOUNT`. |
 | `list_stories` | Historias activas: hora, público, id y preguntas de sus stickers. |
 
 Los stickers los dibuja Instagram: la imagen va limpia y el request lleva el

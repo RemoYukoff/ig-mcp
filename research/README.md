@@ -166,21 +166,34 @@ dispositivo: no commitearlo ni pegarlo en un chat. Al mostrar headers, tapar
 6. Documentar lo aprendido (ver `docs/STICKERS.md` como ejemplo) y sacarlo de
    `TODO.md`.
 
-Para la posición de un sticker, subir una imagen de calibración y comparar
-con una captura de pantalla del teléfono: así se midieron el sticker de
-pregunta y su rotación. `calibracion/grid.html` es una grilla de 1080×1920
-(líneas cada 20 px, números cada 100) con la caja pedida en rojo y su centro
-en verde; la caja se cambia en el script del HTML. Se renderiza con cualquier
+### Calibrar la posición de un sticker
+
+Se publica una grilla con el hueco donde tiene que caer el sticker dibujado en
+rojo, con el sticker pedido en ese mismo hueco, y se compara con una captura
+del teléfono. Así se midieron todos los de `docs/STICKERS.md`.
+
+`calibracion/grid.html` es la grilla base: 1080×1920, líneas cada 20 px y
+números cada 100, sin ninguna caja. La caja se dibuja pasándole el hueco en la
+URL, en px del diseño, igual que el `slot` de `upload_story`:
+
+```
+grid.html?box=left,top,ancho,alto,grados&label=texto
+```
+
+Sale un rectángulo rojo rotado alrededor de su centro (como un `div` con
+`transform: rotate()`), con el texto arriba y el centro en verde. `box` y
+`label` se pueden repetir para varias cajas. Se renderiza con cualquier
 Chromium:
 
 ```bash
-chromium --headless --hide-scrollbars --window-size=1080,1920 \
-  --screenshot=grid.png "file://$PWD/research/calibracion/grid.html"
+chromium --headless --hide-scrollbars --window-size=1080,1920 --screenshot=grid.png \
+  "file://$PWD/research/calibracion/grid.html?box=120,260,600,307,-6&label=pregunta"
 ```
 
-Se publica `grid.png` para Mejores amigos con el sticker en esa misma caja y se
-mide la captura del teléfono contra la grilla (en el teléfono la historia
-ocupa todo el ancho: la escala es ancho de pantalla / 1080).
+Después se publica `grid.png` para Mejores amigos con el sticker en
+`slot: [120, 260, 600, 307, -6]` y se mide la captura del teléfono contra la
+grilla (en el teléfono la historia ocupa todo el ancho: la escala es ancho de
+pantalla / 1080).
 
 ## Sesión para el MCP
 
