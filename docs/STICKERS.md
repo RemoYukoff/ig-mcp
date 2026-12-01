@@ -31,7 +31,7 @@ Los modelos son los que manda la app de Android 446.0.0.0.17.
 | Deslizador con emoji | Instagram | `tap_models` |
 | Cuenta regresiva | Instagram | `tap_models` |
 | Mención | sin validar | `tap_models` |
-| Música | sin validar | `tap_models` (ver abajo) |
+| Música | **la app, en el video** (la tarjeta es libre) | `tap_models` + `music_burnin_params` (ver abajo) |
 
 Los ids tienen que ser los exactos de la app: con `polling_sticker_vibrant` (el
 id que devuelve la historia, no el que manda la app) la encuesta no se dibujó,
@@ -114,26 +114,80 @@ cómo se ve.
 
 ## Música
 
-Con la app, una foto con música se publica como video (`rupload_igvideo` +
-`configure_to_story?video=1`). Publicado como foto con este modelo en
-`tap_models`, Instagram guarda el sticker (`story_music_stickers`), pero no
-está validado cómo se ve ni si suena:
+La música no es un sticker que dibuje Instagram: la app de Android pinta la
+tarjeta de la canción **dentro del video** (`content_tags: has-overlay`) y
+manda aparte el audio y los datos. Por eso la tarjeta es libre: cada uno puede
+dibujar la que quiera en la imagen, o ninguna. Probado el 2026-12-01 quitando
+campos de a uno, con historias para Mejores amigos (el audio, medido sobre el
+video que sirve Instagram).
 
-```json
-{"type": "music", "audio_asset_id": "<track.id>", "audio_cluster_id": "<track.audio_cluster_id>",
- "audio_asset_start_time_in_ms": 57404, "audio_asset_suggested_start_time_in_ms": 46500,
- "alacorn_session_id": "...", "browse_session_id": "...", "audio_apply_source": 18,
- "color": "#ffffff", "display_artist": "...", "title": "...", "dash_manifest": "...",
- "cover_artwork_uri": "...", "is_sticker": true, ...}
+**El audio** lo mezcla Instagram con un solo campo en el upload del video:
+
+```
+rupload_igvideo · x-instagram-rupload-params:
+  music_burnin_params: {"asset_fbid": "<id de la canción>", "offset_ms": <desde dónde>}
 ```
 
-Búsqueda de canciones:
+- **Reemplaza todo el audio del video**: el sonido original se pierde (un
+  video con un tono de 1 kHz salió solo con la canción). No se mezclan.
+- **Dura lo que dura el video**: con un video de 5 s y un tramo de 10 s la
+  historia dura 5 s y la canción se corta ahí. El video no necesita pista de
+  audio propia.
+- **Una foto no sirve**: subida como foto (`rupload_igphoto` con
+  `music_burnin_params` y el modelo de abajo) no suena; solo muestra la
+  canción arriba. Hay que convertirla en video del largo del tramo, como hace
+  la app (`upload_story` lo hace solo con ffmpeg).
 
-1. `GET /api/v1/music/keyword_search/?q=<texto>&product=story_camera_music_overlay_post_capture&num_keywords=3&browse_session_id=<uuid>`:
-   sugerencias mientras se escribe.
-2. `POST /api/v1/music/search_v2/` con `q`, `product=story_camera_music_overlay_post_capture`,
-   `search_session_id`, `browse_session_id`, `from_typeahead=false`,
-   `from_search=false`, `_uuid`: devuelve `items[].track` con `id` (el
-   `audio_asset_id`), `audio_cluster_id`, `title`, `display_artist`,
-   `duration_in_ms`, `highlight_start_times_in_ms`, `dash_manifest`, portadas
-   y `progressive_download_url`.
+**La canción arriba** ("Gorillaz · Feel Good Inc." junto al nombre de la
+cuenta) sale de este modelo en `tap_models` del configure. Sin `type` o sin
+`display_type` no aparece; caja, tamaño, título, artista, portada y los ids de
+sesión no hacen falta:
+
+```json
+{"type": "music", "display_type": "music_overlay_simple", "audio_asset_id": "<id>",
+ "audio_asset_start_time_in_ms": 65000, "overlap_duration_in_ms": 8000}
+```
+
+Request mínimo de una historia con música (lo que usa `lib/app-api.mjs`):
+
+| request | campos | si falta |
+|---|---|---|
+| `rupload_igvideo` (params) | `upload_id`, `media_type: "2"`, `share_type: "stories"`, `upload_media_width/height/duration_ms`, `music_burnin_params` | — |
+| | `extract_cover_frame: "1"` | configure: `Missing media url` |
+| | `for_album: "1"` | configure: `invalid product type` |
+| `configure_to_story/?video=1` | `upload_id`, `_uid`, `_uuid`, `device_id`, `audience`, `tap_models` | — |
+| | `configure_mode: "1"` | HTTP 500 |
+
+Mientras Instagram procesa el video, el configure responde 202
+`Transcode not finished yet.`: se reintenta cada pocos segundos. Los demás
+stickers (encuesta, etc.) funcionan igual sobre un video.
+
+Lo que la app manda y no hace falta: `story_music_metadata`,
+`has_animated_sticker`, `story_sticker_ids`, `audio_muted`,
+`has_original_sound`, `clips`, `length`, `source_type`, `upload_settings`, el
+`GET` previo a `rupload_igvideo`, `get_upload_status_REST` y todos los demás
+campos del modelo (`audio_cluster_id`, `title`, `display_artist`,
+`attribution`, `color`, `product`, `dash_manifest`, URLs, ids de sesión...).
+
+Estilos que manda la app en `display_type` (con su tarjeta en el video):
+`music_overlay_simple` (con `color` `#ffffff` o `#000000`) y
+`music_overlay_album_art`. Para la línea de arriba alcanza con el primero.
+
+### Búsqueda de canciones
+
+`POST /api/v1/music/search_v2/` (urlencoded, sin firmar) con `q`,
+`product=story_camera_music_overlay_post_capture`, `search_session_id`,
+`browse_session_id` (uuids), `from_typeahead=false`, `from_search=false` y
+`_uuid`. Devuelve `items[].track` con `id` (el `audio_asset_id`),
+`audio_cluster_id`, `title`, `display_artist`, `duration_in_ms`,
+`highlight_start_times_in_ms` (los momentos que sugiere Instagram para
+empezar), portadas y URLs del audio. Es la tool `search_music`.
+
+Mientras se escribe, la app pide sugerencias a
+`GET /api/v1/music/keyword_search/?q=<texto>&product=story_camera_music_overlay_post_capture&num_keywords=3&browse_session_id=<uuid>`.
+
+## Borrar una historia
+
+`POST /api/v1/media/<id>_<uid>/delete/?media_type=REEL` con
+`signed_body=SIGNATURE.{"media_id": "<id>_<uid>", "_uid", "_uuid"}` →
+`{"did_delete": true}`. Es la tool `delete_story`.

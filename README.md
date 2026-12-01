@@ -3,8 +3,9 @@
 MCP para publicar historias de Instagram con la API interna de la app de
 Android: los mismos requests que manda la app, capturados con Frida y
 replicados directo contra `i.instagram.com`. Publica para todos o solo para
-**Mejores amigos**, con los stickers de **pregunta**, **encuesta**,
-**deslizador** y **cuenta regresiva** de Instagram.
+**Mejores amigos**, fotos o videos, con **música** del catálogo de Instagram
+y con los stickers de **pregunta**, **encuesta**, **deslizador** y **cuenta
+regresiva**.
 
 El repo trae también el entorno de investigación con el que se sacan esos
 requests ([`research/`](research/README.md)): un emulador Android con root,
@@ -18,7 +19,7 @@ nuevos. Lo que falta está en [`TODO.md`](TODO.md).
 
 ## Instalación
 
-Necesita Node 20+.
+Necesita Node 20+, y ffmpeg/ffprobe para video y música.
 
 ```bash
 git clone https://github.com/RemoYukoff/ig-mcp.git
@@ -36,8 +37,10 @@ iniciar sesión en la app dentro del emulador, capturar y correr
 | --- | --- |
 | `import_session` | Toma la sesión de la app (headers e ids del dispositivo) del último request autenticado de una captura (`research/run/reqs.out` por defecto), comprueba que Instagram la acepte y la guarda por usuario. |
 | `list_accounts` | Cuentas con sesión importada y si Instagram todavía la acepta. |
-| `upload_story` | Publica ya una imagen (`.png`/`.jpg`, 1080×1920). `audience`: `public` o `besties` (Mejores amigos). Stickers (combinables): `question` (`text`), `poll` (`question`, `options`), `slider` (`question`, `emoji`), `countdown` (`text`, `end`), cada uno con `slot`: el hueco del diseño en px (left, top, ancho, alto, grados). `account` es opcional con una sola sesión o con `IG_MCP_ACCOUNT`. |
-| `list_stories` | Historias activas: hora, público, id y preguntas de sus stickers. |
+| `search_music` | Busca canciones en el catálogo de música de Instagram: título, artista, duración, id y momentos destacados. |
+| `upload_story` | Publica ya una imagen (`.png`/`.jpg`) o un video (`.mp4`/`.mov`, hasta 60 s), 1080×1920. `music`: `id` (de `search_music`), `start_ms` y, con foto, `duration_ms` (el MCP arma el video); la canción reemplaza el audio del video y dura lo que dura el video. `audience`: `public` o `besties` (Mejores amigos). Stickers (combinables): `question` (`text`), `poll` (`question`, `options`), `slider` (`question`, `emoji`), `countdown` (`text`, `end`), cada uno con `slot`: el hueco del diseño en px (left, top, ancho, alto, grados). `account` es opcional con una sola sesión o con `IG_MCP_ACCOUNT`. |
+| `list_stories` | Historias activas: hora, público, foto o video, canción, id y preguntas de sus stickers. |
+| `delete_story` | Borra una historia activa por id. |
 
 Los stickers los dibuja Instagram: la imagen va limpia y el request lleva el
 tipo y la posición. Cómo interpreta Instagram la posición (centro, ancho, alto
@@ -79,7 +82,8 @@ dicen: capturar de nuevo e importar.
 
 ## Límites
 
-- Solo imágenes, publicadas en el momento: el video y la programación no están
-  capturados todavía.
+- Se publica en el momento: la programación no está capturada todavía.
+- Instagram no dibuja la tarjeta de la música: si se quiere, va dibujada en la
+  imagen o el video (ver `docs/STICKERS.md`).
 - La sesión es la de un dispositivo (el emulador): si Instagram la invalida o
   cambian los headers que exige, hay que volver a capturar.

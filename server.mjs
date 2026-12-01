@@ -10,7 +10,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +24,7 @@ const DEFAULT_CAPTURE = join(dirname(fileURLToPath(import.meta.url)), 'research/
 // IG_MCP_ACCOUNT fija la cuenta del proyecto (ver README).
 const PINNED = process.env.IG_MCP_ACCOUNT?.replace(/^@/, '') || null;
 
+const run = promisify(execFile);
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
 const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const localTime = (unix) => new Date(unix * 1000).toLocaleString('es-AR', {
@@ -64,14 +68,35 @@ async function listAccounts() {
   return text(lines.join('\n'));
 }
 
-async function uploadStory({ path, account, audience, question, poll, slider, countdown }) {
+const VIDEO = new Set(['.mp4', '.mov']);
+
+// Duración (ms), ancho y alto de un video con ffprobe.
+async function probe(file) {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file]);
+  const j = JSON.parse(stdout);
+  return { durationMs: Math.round(Number(j.format.duration) * 1000), width: j.streams[0].width, height: j.streams[0].height };
+}
+
+// Una foto con música se publica como video (así lo hace la app): la foto
+// fija durante durationMs, sin audio (Instagram pone la canción).
+async function photoToVideo(file, durationMs, dir) {
+  const out = join(dir, 'historia.mp4');
+  await run('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', file, '-t', String(durationMs / 1000),
+    '-vf', 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-movflags', '+faststart', out]);
+  return out;
+}
+
+async function uploadStory({ path, account, audience, question, poll, slider, countdown, music }) {
   const { session, error } = await pickSession(account);
   if (error) return fail(error);
   const file = resolve(path);
-  const mime = api.imageMime(extname(file));
-  if (!mime) return fail(`Formato no soportado: ${extname(file) || 'sin extensión'}. Por ahora solo imágenes .png o .jpg (el video no está capturado todavía).`);
+  const ext = extname(file).toLowerCase();
+  const isVideo = VIDEO.has(ext);
+  const mime = api.imageMime(ext);
+  if (!isVideo && !mime) return fail(`Formato no soportado: ${ext || 'sin extensión'}. Imágenes .png/.jpg o video .mp4/.mov.`);
   const { size } = await stat(file);
-  if (size > 30 * 1024 * 1024) return fail(`La imagen pesa ${(size / 1e6).toFixed(1)} MB; el máximo es 30 MB.`);
+  if (size > 100 * 1024 * 1024) return fail(`El archivo pesa ${(size / 1e6).toFixed(1)} MB; el máximo es 100 MB.`);
   if (countdown && !(new Date(countdown.end).getTime() > Date.now())) return fail(`countdown.end tiene que ser una fecha futura (llegó "${countdown.end}").`);
 
   const stickers = [
@@ -80,17 +105,61 @@ async function uploadStory({ path, account, audience, question, poll, slider, co
     slider && { type: 'slider', ...slider },
     countdown && { type: 'countdown', ...countdown },
   ].filter(Boolean);
+  const besties = audience === 'besties';
+  let r;
+  let note = '';
 
-  const up = await api.uploadPhoto(session, await readFile(file), mime);
-  if (up.error) return fail(up.loginRequired ? EXPIRED : `Falló la subida: ${up.error}`);
-
-  const stickerFields = api.stickerFields(stickers, { profilePicUrl: session.profilePicUrl });
-  const r = await api.configureStory(session, up.uploadId, { besties: audience === 'besties', stickerFields });
+  if (isVideo || music) {
+    const dir = await mkdtemp(join(tmpdir(), 'ig-mcp-'));
+    try {
+      let video = file, info;
+      if (isVideo) {
+        info = await probe(file);
+        if (info.durationMs > 60000) return fail(`El video dura ${(info.durationMs / 1000).toFixed(1)} s; una historia admite hasta 60 s.`);
+      } else {
+        const ms = music.duration_ms ?? 15000;
+        video = await photoToVideo(file, ms, dir);
+        info = { durationMs: ms, width: 1080, height: 1920 };
+      }
+      if (music) stickers.push({ type: 'music', id: music.id, start_ms: music.start_ms ?? 0, duration_ms: info.durationMs });
+      const up = await api.uploadVideo(session, await readFile(video), { ...info, music: music ? { id: music.id, start_ms: music.start_ms ?? 0 } : null });
+      if (up.error) return fail(up.loginRequired ? EXPIRED : `Falló la subida: ${up.error}`);
+      r = await api.configureVideoStory(session, up.uploadId, { besties, stickerFields: api.stickerFields(stickers, { profilePicUrl: session.profilePicUrl }) });
+      if (music) note = `, con música desde ${((music.start_ms ?? 0) / 1000).toFixed(1)} s durante ${(info.durationMs / 1000).toFixed(1)} s${isVideo ? ' (reemplaza el audio del video)' : ''}`;
+    } catch (e) {
+      return fail(e.code === 'ENOENT' ? 'Para video o música hacen falta ffmpeg y ffprobe instalados.' : `No se pudo preparar el video: ${e.message}`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  } else {
+    const up = await api.uploadPhoto(session, await readFile(file), mime);
+    if (up.error) return fail(up.loginRequired ? EXPIRED : `Falló la subida: ${up.error}`);
+    r = await api.configureStory(session, up.uploadId, { besties, stickerFields: api.stickerFields(stickers, { profilePicUrl: session.profilePicUrl }) });
+  }
   if (r.error) return fail(r.loginRequired ? EXPIRED : `Falló la publicación: ${r.error}`);
-  const who = audience === 'besties' ? 'Mejores amigos' : 'todos los seguidores';
+  const who = besties ? 'Mejores amigos' : 'todos los seguidores';
   const names = { question: 'pregunta', poll: 'encuesta', slider: 'deslizador', countdown: 'cuenta regresiva' };
-  const with_ = stickers.length ? `, con ${stickers.map((s) => names[s.type]).join(', ')}` : '';
-  return text(`Historia publicada en @${session.username} para ${who}${with_} (id ${r.postId}, ${r.state}).`);
+  const named = stickers.filter((x) => names[x.type]);
+  const with_ = named.length ? `, con ${named.map((x) => names[x.type]).join(', ')}` : '';
+  return text(`Historia publicada en @${session.username} para ${who}${with_}${note} (id ${r.postId}, ${r.state}).`);
+}
+
+async function searchMusic({ query, account }) {
+  const { session, error } = await pickSession(account);
+  if (error) return fail(error);
+  const r = await api.searchMusic(session, query);
+  if (r.error) return fail(r.loginRequired ? EXPIRED : r.error);
+  if (!r.tracks.length) return text(`Sin resultados para "${query}".`);
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+  return text(r.tracks.slice(0, 15).map((t) => `${t.title} — ${t.artist} · ${mmss(t.durationMs)}${t.explicit ? ' · explícita' : ''} · id ${t.id} · destacados ${t.highlightsMs.map(mmss).join(', ') || '-'}`).join('\n'));
+}
+
+async function deleteStory({ id, account }) {
+  const { session, error } = await pickSession(account);
+  if (error) return fail(error);
+  const r = await api.deleteStory(session, id);
+  if (r.error) return fail(r.loginRequired ? EXPIRED : r.error);
+  return text(r.deleted ? `Historia ${id} borrada de @${session.username}.` : `Instagram no confirmó el borrado de ${id}.`);
 }
 
 async function listStories({ account }) {
@@ -99,13 +168,13 @@ async function listStories({ account }) {
   const r = await api.stories(session);
   if (r.error) return fail(r.loginRequired ? EXPIRED : r.error);
   if (!r.items.length) return text(`@${session.username} no tiene historias activas.`);
-  return text(r.items.map((it) => `${localTime(it.takenAt)} · ${it.audience === 'besties' ? 'Mejores amigos' : 'pública'} · id ${it.id}${it.questions.length ? ` · pregunta: "${it.questions.join('", "')}"` : ''}`).join('\n'));
+  return text(r.items.map((it) => `${localTime(it.takenAt)} · ${it.audience === 'besties' ? 'Mejores amigos' : 'pública'} · ${it.video ? `video ${it.durationS} s` : 'foto'}${it.song ? ` · música: ${it.song}` : ''} · id ${it.id}${it.questions.length ? ` · pregunta: "${it.questions.join('", "')}"` : ''}`).join('\n'));
 }
 
 const SLOT = z.array(z.number()).min(4).max(5);
 const SLOT_DOC = 'Hueco del diseño en px de 1080×1920: [left, top, ancho, alto, grados], como el div del HTML.';
 
-const server = new McpServer({ name: 'ig-mcp', version: '0.3.0' });
+const server = new McpServer({ name: 'ig-mcp', version: '0.4.0' });
 
 server.registerTool('import_session', {
   description: 'Importa la sesión de la app de Instagram desde una captura de research/ (por defecto research/run/reqs.out): toma los headers del último request autenticado, comprueba que funcione y la guarda por usuario. Correrla después de capturar con la sesión iniciada en el emulador, o cuando otra tool diga que la sesión venció. No devuelve tokens.',
@@ -120,7 +189,7 @@ server.registerTool('list_accounts', {
 }, listAccounts);
 
 server.registerTool('upload_story', {
-  description: 'Publica ya una imagen (.png o .jpg, 1080×1920) como historia de Instagram por la API de la app. audience "besties" la publica solo para Mejores amigos (para pruebas). question, poll, slider y countdown agregan esos stickers de Instagram (se pueden combinar); los dibuja Instagram en el hueco slot: la imagen va limpia. Publicar es visible: pedir OK al usuario antes de publicar para todos.',
+  description: 'Publica ya una imagen (.png o .jpg) o un video (.mp4/.mov, hasta 60 s), 1080×1920, como historia de Instagram por la API de la app. audience "besties" la publica solo para Mejores amigos (para pruebas). question, poll, slider y countdown agregan esos stickers de Instagram (se pueden combinar); los dibuja Instagram en el hueco slot: la imagen va limpia. Publicar es visible: pedir OK al usuario antes de publicar para todos.',
   inputSchema: {
     path: z.string().describe('Ruta absoluta a la imagen'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @). Opcional si el proyecto fija IG_MCP_ACCOUNT o si hay una sola sesión'),
@@ -144,8 +213,29 @@ server.registerTool('upload_story', {
       end: z.string().describe('Fecha y hora de fin, ISO 8601 con zona (ej. 2026-12-24T21:00:00-03:00)'),
       slot: SLOT.describe(SLOT_DOC + ' Tiene proporción fija ~1,695 : 1: queda lo más grande que entra en el hueco, centrada'),
     }).optional().describe('Sticker de cuenta regresiva'),
+    music: z.object({
+      id: z.string().describe('id de la canción (de search_music)'),
+      start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms (search_music sugiere destacados)'),
+      duration_ms: z.number().int().min(1000).max(60000).optional().describe('Solo con foto: cuánto dura la historia y la canción (por defecto 15000). Con video manda el largo del video'),
+    }).optional().describe('Canción del catálogo de Instagram. Reemplaza el audio del video. Con una foto el MCP arma un video de duration_ms. Instagram no dibuja tarjeta de la canción: la historia la muestra arriba, junto al nombre'),
   },
 }, uploadStory);
+
+server.registerTool('search_music', {
+  description: 'Busca canciones en el catálogo de música de Instagram (el del sticker de música). Devuelve título, artista, duración, id (para upload_story.music) y los momentos destacados que sugiere Instagram para empezar.',
+  inputSchema: {
+    query: z.string().min(1).describe('Canción, artista o palabras'),
+    account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
+  },
+}, searchMusic);
+
+server.registerTool('delete_story', {
+  description: 'Borra una historia activa de la cuenta (id de list_stories). No se puede deshacer: pedir OK al usuario, salvo pruebas propias en Mejores amigos.',
+  inputSchema: {
+    id: z.string().describe('id de la historia (de list_stories)'),
+    account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
+  },
+}, deleteStory);
 
 server.registerTool('list_stories', {
   description: 'Las historias activas de la cuenta: hora, público (pública o Mejores amigos), id y preguntas de sus stickers. Sirve para confirmar una publicación. No publica nada.',
