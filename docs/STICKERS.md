@@ -71,7 +71,11 @@ deslizador salió con el texto espejado.
 
 - Además, en el body: `internal_features: "poll_sticker_v2"`.
 - `width` y `height` se respetan los dos, centrado en (`x`, `y`): pedido
-  220×207 → 220×207. Con 3 opciones la forma natural es ~1,06 : 1.
+  220×207 → 220×207; 360×339 con 4 opciones y 360×240 con 2 opciones llenan
+  el recuadro justo (las opciones se acomodan al alto).
+- `is_multi_option_poll` va siempre en `true`, también con 2 opciones: en
+  `false` Instagram dibuja la encuesta vieja (dos mitades con los textos
+  grandes, "PIZZA | SUSHI"), que ignora la caja y sale mucho más grande.
 - `slot` → la caja es el hueco tal cual.
 
 ## Deslizador con emoji (`emoji_slider_<emoji>`)

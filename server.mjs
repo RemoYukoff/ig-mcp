@@ -205,7 +205,7 @@ server.registerTool('upload_story', {
     poll: z.object({
       question: z.string().describe('Título de la encuesta'),
       options: z.array(z.string().min(1)).min(2).max(4).describe('Opciones (2 a 4)'),
-      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero; con 3 opciones la forma natural es ~1,06 : 1'),
+      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero con 2 a 4 opciones (las opciones se acomodan al alto)'),
     }).optional().describe('Sticker de encuesta'),
     slider: z.object({
       question: z.string().describe('Texto arriba del deslizador'),
