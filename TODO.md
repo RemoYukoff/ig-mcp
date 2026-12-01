@@ -13,7 +13,6 @@ acción a mano en la app (para Mejores amigos), y se replica en
   programarlas del lado del MCP.
 - [ ] **Sticker de link.** Capturar y medir como el de pregunta
   (`docs/stickers/`).
-- [ ] **Mención.** Capturada (`docs/stickers/`), falta validar cómo se ve.
 - [ ] **Leer respuestas del sticker de pregunta.**
 - [ ] **Alto del sticker de pregunta.** Medir cuánto crece la tarjeta por cada
   línea de texto según el ancho, para poder avisar si no entra en el `slot`.
