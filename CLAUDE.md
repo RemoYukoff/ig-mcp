@@ -7,6 +7,9 @@ Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
 - **Para sumar un flujo nuevo** o renovar la sesión, seguir
   [`research/README.md`](research/README.md): el emulador con Frida, cómo leer
   la captura y cómo pasar un request al MCP.
+- **El MCP no usa el emulador.** El emulador de `research/` es solo para
+  investigar y documentar (capturar endpoints, calibrar stickers). Publicar y
+  verificar va por la API; lo que no se pueda hacer sin emulador, no se hace.
 - **Probar siempre para Mejores amigos** (`audience: "besties"`) y confirmar
   con `list_stories`. Publicar para todos es visible: pedir OK antes.
 - **Nunca mostrar ni devolver tokens**: `research/run/reqs.out` y
