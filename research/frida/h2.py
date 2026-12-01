@@ -13,6 +13,7 @@
 # tabla HPACK del principio): reabrir IG después de arrancar la captura.
 
 import gzip
+import os
 import struct
 import time
 import zlib
@@ -31,7 +32,9 @@ except ImportError:
 PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 DATA, HEADERS, SETTINGS, PUSH_PROMISE, CONTINUATION = 0x0, 0x1, 0x4, 0x5, 0x9
 END_STREAM, END_HEADERS, PADDED, PRIORITY = 0x1, 0x4, 0x8, 0x20
-BODY_MAX = 12000
+# Corte de cuerpos de texto largos (H2_BODY_MAX); alto por defecto para que un
+# configure_to_story con muchos stickers o una búsqueda salgan enteros.
+BODY_MAX = int(os.environ.get("H2_BODY_MAX", 2_000_000))
 
 
 def printable(b):
