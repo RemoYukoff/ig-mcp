@@ -50,7 +50,12 @@ con sesión, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
 
 Los stickers los dibuja Instagram. La imagen va **limpia** y cada sticker
 lleva un `slot`: el hueco donde tiene que caer, en px de la historia
-(1080×1920), como un `div` del diseño:
+(1080×1920), como un `div` del diseño.
+
+En la web de escritorio (instagram.com en la PC) los stickers no se ven: el
+hueco queda **vacío** y solo hay una zona clickeable que pide abrir la
+historia en el celular. La app de Android los hornea en la imagen al subir;
+el MCP no, así que en la PC solo se ve lo que tenga la imagen.
 
 ```
 slot: [left, top, ancho, alto, grados]     // grados: horarios, alrededor del centro
@@ -112,7 +117,8 @@ Video con cuenta regresiva:
 - Publicar con `public` es visible para todos: pedir OK al usuario antes.
 - `delete_story` es irreversible: pedir OK, salvo pruebas propias en
   Mejores amigos.
-- No dibujar en la imagen los stickers interactivos: los dibuja Instagram.
+- No dibujar en la imagen los stickers interactivos: los dibuja Instagram en
+  el celular. En la PC el hueco queda vacío (solo una zona clickeable).
 - Sin sesión o con la sesión vencida, cualquier tool abre sola la página de
   login en el navegador, espera a que el usuario entre (hasta 10 minutos) y
   sigue. Avisarle al usuario que escriba ahí usuario y contraseña; nunca

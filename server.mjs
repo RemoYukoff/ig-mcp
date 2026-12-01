@@ -220,7 +220,7 @@ const INSTRUCTIONS = `ig-mcp publica historias de Instagram con la API privada d
 
 Qué se puede hacer:
 - Publicar una foto (.png/.jpg) o un video (.mp4/.mov, hasta 60 s), 1080×1920, para todos (audience "public") o solo para Mejores amigos ("besties"). Se publica en el momento: no hay programación.
-- Agregar stickers interactivos que dibuja Instagram, combinables en la misma historia: pregunta (question), encuesta de 2 a 4 opciones (poll), deslizador con emoji (slider), cuenta regresiva (countdown). Cada uno va en un hueco (slot) en px; la imagen va limpia, sin dibujar el sticker.
+- Agregar stickers interactivos que dibuja Instagram, combinables en la misma historia: pregunta (question), encuesta de 2 a 4 opciones (poll), deslizador con emoji (slider), cuenta regresiva (countdown). Cada uno va en un hueco (slot) en px; la imagen va limpia, sin dibujar el sticker. Se ven en la app del celular; en la web de escritorio el hueco queda vacío (solo una zona clickeable que pide usar el celular).
 - Poner una canción del catálogo de Instagram (music): buscarla con search_music y pasar su id. Suena y la historia muestra "artista · canción" arriba. Instagram no dibuja tarjeta de la canción: si se quiere una, va dibujada en la imagen.
 - Listar las historias activas (list_stories) y borrarlas (delete_story).
 
@@ -267,7 +267,7 @@ server.registerTool('upload_story', {
 
 Archivo: foto .png/.jpg o video .mp4/.mov (hasta 60 s; con música hasta 45 s), pensado para 1080×1920. Ruta absoluta.
 
-Stickers (opcionales, combinables, uno de cada tipo): question, poll, slider, countdown. Los dibuja Instagram en el slot: la imagen tiene que ir limpia, sin el sticker dibujado. Cómo encaja cada uno en el slot:
+Stickers (opcionales, combinables, uno de cada tipo): question, poll, slider, countdown. Los dibuja Instagram en el slot: la imagen tiene que ir limpia, sin el sticker dibujado. En la web de escritorio (PC) no se ven: el hueco queda vacío, con una zona clickeable que pide abrir la historia en el celular. Cómo encaja cada uno en el slot:
 - question: ancho exacto del slot; el alto lo decide Instagram según las líneas del texto (~0,51 × ancho con una línea) y queda centrado en el slot. Un círculo con la foto de perfil sobresale ~54 px arriba de la tarjeta.
 - poll: llena el slot entero (ancho y alto), con 2 a 4 opciones.
 - slider: llena el slot entero; su forma natural es ~2,1 : 1.

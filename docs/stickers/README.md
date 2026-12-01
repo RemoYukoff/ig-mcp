@@ -19,7 +19,14 @@ cada tipo, sobre foto o video.
 
 Los stickers interactivos (pregunta, encuesta, deslizador, cuenta regresiva)
 los **dibuja Instagram**: la imagen va limpia y cada sticker lleva un `slot`,
-el hueco donde tiene que caer, en px de la historia (1080×1920):
+el hueco donde tiene que caer, en px de la historia (1080×1920).
+
+En la web de escritorio (instagram.com en la PC) los stickers no se ven: el
+hueco queda **vacío** y solo hay una zona clickeable que pide abrir la
+historia en el celular. La app de Android los hornea en la imagen al subir;
+el MCP no, así que en la PC solo se ve lo que tenga la imagen.
+
+El slot:
 
 ```
 slot: [left, top, ancho, alto, grados]
