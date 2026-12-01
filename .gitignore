@@ -1,1 +1,8 @@
 node_modules/
+
+# Entorno de investigación: capturas (tienen el token de la sesión), Python y binarios
+research/run/
+research/.venv-frida/
+research/frida-server*
+__pycache__/
+*.qcow2*

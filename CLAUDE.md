@@ -1,14 +1,17 @@
 # ig-mcp
 
-MCP que publica en Instagram replicando los requests internos de Meta Business
-Suite (`server.mjs`). Qué hace y cómo se usa: [`README.md`](README.md). Lo que
-falta: [`TODO.md`](TODO.md).
+MCP que publica historias de Instagram replicando los requests de la app de
+Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
+[`README.md`](README.md). Lo que falta: [`TODO.md`](TODO.md).
 
-- **Para sumar un flujo nuevo** (links, música, publicaciones, programadas),
-  seguir [`CAPTURA.md`](CAPTURA.md): cómo registrar los requests en el
-  navegador del usuario, leerlos sin exponer tokens y replicarlos en el MCP.
-- **Publicar es visible para los seguidores:** pedir OK antes de cada
-  publicación real, y antes de repetir una acción en la web para capturarla.
-- **Nunca leer ni devolver valores de tokens o cookies.** El MCP los toma de la
-  página en tiempo de ejecución; las tools solo dicen si hay sesión.
-- Probar con `dry_run` antes que con una publicación real.
+- **Para sumar un flujo nuevo** o renovar la sesión, seguir
+  [`research/README.md`](research/README.md): el emulador con Frida, cómo leer
+  la captura y cómo pasar un request al MCP.
+- **Probar siempre para Mejores amigos** (`audience: "besties"`) y confirmar
+  con `list_stories`. Publicar para todos es visible: pedir OK antes.
+- **Nunca mostrar ni devolver tokens**: `research/run/reqs.out` y
+  `~/.local/share/ig-mcp/sessions/` tienen el `authorization` de la cuenta. Al
+  mostrar headers, taparlos.
+- **Los stickers los dibuja Instagram**: no dibujarlos en la imagen. Para
+  ubicar uno nuevo, medirlo con una imagen de calibración
+  ([`docs/STICKERS.md`](docs/STICKERS.md)).

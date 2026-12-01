@@ -1,23 +1,23 @@
 # ig-mcp
 
-MCP para publicar en Instagram desde Meta Business Suite con la sesión
-de cualquier cuenta de Facebook, para cualquier página que tenga una cuenta de
-Instagram vinculada. Por ahora publica historias; lo que falta está en
-[`TODO.md`](TODO.md) y cómo capturar un flujo nuevo de la web, en
-[`CAPTURA.md`](CAPTURA.md).
+MCP para publicar historias de Instagram con la API interna de la app de
+Android: los mismos requests que manda la app, capturados con Frida y
+replicados directo contra `i.instagram.com`. Publica para todos o solo para
+**Mejores amigos**, y con el **sticker de pregunta** de Instagram.
 
-Hace lo mismo que el composer de historias de Business Suite: sube la foto
-(`upload-business.facebook.com/ajax/react_composer/attachments/photo/upload`)
-o el video (`vupload-edge-business.facebook.com` + `rupload.facebook.com`) y
-publica con la mutation `BusinessComposerStoryCreationMutation` de
-`/api/graphql/`. Las llamadas salen desde una página de Business Suite abierta en
-un perfil de Brave propio, así usan la sesión y los tokens de esa página. No usa
-la Graph API ni necesita una app de Meta.
+El repo trae también el entorno de investigación con el que se sacan esos
+requests ([`research/`](research/README.md)): un emulador Android con root,
+Instagram y Frida enganchado al cifrado de la app, que muestra cada request
+con su URL, headers y body. Con eso se importa la sesión y se suman flujos
+nuevos. Lo que falta está en [`TODO.md`](TODO.md).
+
+> Es la API privada de la app, no una pública: Instagram no la autoriza para
+> clientes de terceros, puede cambiar con cualquier versión de la app y una
+> cuenta que la usa puede quedar marcada. Probar con Mejores amigos.
 
 ## Instalación
 
-Necesita Node 20+ y un navegador Chromium (por defecto Brave en `/usr/bin/brave`;
-otro con `IG_MCP_BROWSER`).
+Necesita Node 20+.
 
 ```bash
 git clone https://github.com/RemoYukoff/ig-mcp.git
@@ -25,21 +25,27 @@ cd ig-mcp && npm install
 claude mcp add --scope user ig-mcp -- node "$PWD/server.mjs"
 ```
 
+Para la sesión hace falta, una vez, el entorno de [`research/`](research/README.md):
+iniciar sesión en la app dentro del emulador, capturar y correr
+`import_session`. Después el MCP no usa el emulador.
+
 ## Tools
 
 | Tool | Qué hace |
 | --- | --- |
-| `authenticate` | Abre Brave. Iniciás sesión en Facebook y elegís en Business Suite la página; un recuadro flotante muestra en vivo la página y la cuenta de IG detectadas. Con `IG_MCP_ACCOUNT` no hay botón: la ventana se cierra sola cuando detecta esa cuenta y con otra queda abierta avisando. Sin ella, **Confirmar** guarda la que se ve. `profile` separa cuentas de Facebook distintas (por defecto `default`). |
-| `list_accounts` | Cuentas de IG guardadas, su página, su perfil y si la sesión sigue activa. |
-| `upload_story` | `path` (ruta absoluta, .png/.jpg o .mp4/.mov con su audio, 1080×1920), `account` (usuario de IG; opcional si hay una sola), `also_facebook`, `schedule_at` (programar: segundos unix o ISO 8601 con zona), `dry_run` (sube la foto o el video sin publicar). |
-| `best_times` | Los "momentos de más actividad" de Business Suite: tres horarios próximos por canal, con el valor para `schedule_at`. `account`, `also_facebook`. No publica. |
+| `import_session` | Toma la sesión de la app (headers e ids del dispositivo) del último request autenticado de una captura (`research/run/reqs.out` por defecto), comprueba que Instagram la acepte y la guarda por usuario. |
+| `list_accounts` | Cuentas con sesión importada y si Instagram todavía la acepta. |
+| `upload_story` | Publica ya una imagen (`.png`/`.jpg`, 1080×1920). `audience`: `public` o `besties` (Mejores amigos). `question`: sticker de pregunta, con `text` y la posición en `slot` (px del diseño: left, top, ancho, alto, grados) o `box` (fracciones). `account` es opcional con una sola sesión o con `IG_MCP_ACCOUNT`. |
+| `list_stories` | Historias activas: hora, público, id y preguntas de sus stickers. |
+
+Los stickers los dibuja Instagram: la imagen va limpia y el request lleva el
+tipo y la posición. Cómo interpreta Instagram la posición (centro, ancho, alto
+según el texto, rotación): [`docs/STICKERS.md`](docs/STICKERS.md).
 
 ## Una cuenta por proyecto
 
-El registro de usuario sirve en todos los proyectos. Para fijar la cuenta de un
-proyecto, agregar en su raíz un `.mcp.json` con el mismo nombre de server:
-pisa al de usuario, `authenticate` espera esa cuenta y `upload_story` usa solo
-esa (rechaza cualquier otra).
+Para fijar la cuenta de un proyecto, agregar en su raíz un `.mcp.json` con el
+mismo nombre de server; pisa al de usuario y las tools usan solo esa cuenta:
 
 ```json
 {
@@ -53,36 +59,26 @@ esa (rechaza cualquier otra).
 }
 ```
 
-Se puede setear al instalarlo: `claude mcp add --scope project ig-mcp -e IG_MCP_ACCOUNT=<usuario> -- node …/server.mjs`
-(`--scope local` para que no quede en el repo). Las sesiones y `accounts.json`
-son compartidos entre proyectos.
-
 ## Datos
 
 `~/.local/share/ig-mcp/` (o `IG_MCP_HOME`):
 
-- `profiles/<perfil>/`: perfil de navegador con la sesión de Facebook.
-- `accounts.json`: `{ "<usuario IG>": { username, igId, pageId, businessId, profile, savedAt } }`.
+- `sessions/<usuario>.json` (0600): headers de la app (incluido el token
+  `authorization`), ids del dispositivo, foto de perfil y fecha de captura.
 
-El MCP nunca devuelve cookies ni tokens: solo dice si hay sesión y cuándo vence.
+El MCP nunca devuelve tokens. Si Instagram cierra la sesión, las tools lo
+dicen: capturar de nuevo e importar.
 
 ## Variables
 
 | Variable | Por defecto |
 | --- | --- |
-| `IG_MCP_ACCOUNT` | sin fijar (cuenta del proyecto, ver arriba) |
+| `IG_MCP_ACCOUNT` | sin fijar (cuenta del proyecto) |
 | `IG_MCP_HOME` | `~/.local/share/ig-mcp` |
-| `IG_MCP_BROWSER` | `/usr/bin/brave` |
-| `IG_MCP_HEADLESS` | `1` (`0` para ver el navegador al publicar) |
-| `IG_MCP_DOC_ID` | `doc_id` de la mutation capturado el 2026-10-09 |
 
 ## Límites
 
-- Imágenes y videos (el video va con el audio que ya tenga mezclado). Sin
-  stickers ni la música de Instagram (Business Suite no ofrece sticker de link
-  para IG ni música en historias).
-- Es la API interna de la web de Meta, no una pública: puede romperse cuando
-  Meta cambie la web, y automatizar la sesión va contra sus términos.
-- El `doc_id` de la mutation rota con los deploys de Meta. Se busca el vigente en
-  la página; si no aparece y el viejo falla, el error lo dice: capturar el nuevo
-  publicando una historia a mano en Business Suite y pasarlo en `IG_MCP_DOC_ID`.
+- Solo imágenes, publicadas en el momento: el video y la programación no están
+  capturados todavía.
+- La sesión es la de un dispositivo (el emulador): si Instagram la invalida o
+  cambian los headers que exige, hay que volver a capturar.

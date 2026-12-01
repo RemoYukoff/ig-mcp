@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+<!-- Imagen de calibración de stickers: grilla de 1080×1920 (líneas cada 20 px, números cada 100) con la caja pedida en rojo y su centro en verde. Ver research/README.md. -->
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#1d2633;font:bold 22px monospace}
+canvas{position:absolute;left:0;top:0}
+</style></head><body><canvas id="c" width="1080" height="1920"></canvas><script>
+const c=document.getElementById('c').getContext('2d');c.font='bold 30px monospace';const W=1080,H=1920;
+for(let x=0;x<=W;x+=20){c.strokeStyle=x%100?'rgba(255,255,255,.18)':'rgba(255,255,255,.55)';c.lineWidth=x%100?1:2;c.beginPath();c.moveTo(x+.5,0);c.lineTo(x+.5,H);c.stroke();}
+for(let y=0;y<=H;y+=20){c.strokeStyle=y%100?'rgba(255,255,255,.18)':'rgba(255,255,255,.55)';c.lineWidth=y%100?1:2;c.beginPath();c.moveTo(0,y+.5);c.lineTo(W,y+.5);c.stroke();}
+c.fillStyle='#ffd23f';
+for(let x=100;x<W;x+=100){c.fillText(x,x+4,30);c.fillText(x,x+4,H-10);}
+for(let y=100;y<H;y+=100){c.fillText(y,4,y-4);c.fillText(y,W-80,y-4);}
+// caja pedida: centro (540,960), 648x384 (0.6 x 0.2)
+c.strokeStyle='#ff2d55';c.lineWidth=4;c.strokeRect(540-324,960-192,648,384);
+c.strokeStyle='#33ff99';c.lineWidth=3;c.beginPath();c.moveTo(0,960.5);c.lineTo(W,960.5);c.moveTo(540.5,0);c.lineTo(540.5,H);c.stroke();
+c.fillStyle='#ff2d55';c.fillText('caja pedida 648x384 centro 540,960',216,760);
+</script></body></html>
