@@ -133,6 +133,11 @@ rupload_igvideo · x-instagram-rupload-params:
 - **Dura lo que dura el video**: con un video de 5 s y un tramo de 10 s la
   historia dura 5 s y la canción se corta ahí. El video no necesita pista de
   audio propia.
+- **Sin tope de 45 s por la API**: un video de 55 s salió con la canción
+  sonando los 55 s. El límite de 45 s es del editor de la app.
+- **Si el tramo se pasa del final de la canción**, la canción no vuelve a
+  empezar: el resto del video queda mudo (Feel Good Inc. dura 3:42; desde
+  3:36 con un video de 10 s sonó 6,6 s y después silencio).
 - **Una foto no sirve**: subida como foto (`rupload_igphoto` con
   `music_burnin_params` y el modelo de abajo) no suena; solo muestra la
   canción arriba. Hay que convertirla en video del largo del tramo, como hace

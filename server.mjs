@@ -215,7 +215,7 @@ server.registerTool('upload_story', {
     }).optional().describe('Sticker de cuenta regresiva'),
     music: z.object({
       id: z.string().describe('id de la canción (de search_music)'),
-      start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms (search_music sugiere destacados)'),
+      start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms (search_music sugiere destacados). Si start_ms + duración pasa el final de la canción, el resto queda mudo'),
       duration_ms: z.number().int().min(1000).max(60000).optional().describe('Solo con foto: cuánto dura la historia y la canción (por defecto 15000). Con video manda el largo del video'),
     }).optional().describe('Canción del catálogo de Instagram. Reemplaza el audio del video. Con una foto el MCP arma un video de duration_ms. Instagram no dibuja tarjeta de la canción: la historia la muestra arriba, junto al nombre'),
   },
