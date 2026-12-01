@@ -69,6 +69,9 @@ async function listAccounts() {
 }
 
 const VIDEO = new Set(['.mp4', '.mov']);
+// La API acepta más, pero la app no deja poner más de 45 s de canción: no
+// salir de lo que puede hacer un usuario normal.
+const MAX_MUSIC_MS = 45000;
 
 // Duración (ms), ancho y alto de un video con ffprobe.
 async function probe(file) {
@@ -116,6 +119,7 @@ async function uploadStory({ path, account, audience, question, poll, slider, co
       if (isVideo) {
         info = await probe(file);
         if (info.durationMs > 60000) return fail(`El video dura ${(info.durationMs / 1000).toFixed(1)} s; una historia admite hasta 60 s.`);
+        if (music && info.durationMs > MAX_MUSIC_MS) return fail(`Con música el video puede durar hasta 45 s (dura ${(info.durationMs / 1000).toFixed(1)} s): es el tope de la app de Instagram. Recortarlo antes.`);
       } else {
         const ms = music.duration_ms ?? 15000;
         video = await photoToVideo(file, ms, dir);
@@ -216,7 +220,7 @@ server.registerTool('upload_story', {
     music: z.object({
       id: z.string().describe('id de la canción (de search_music)'),
       start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms (search_music sugiere destacados). Si start_ms + duración pasa el final de la canción, el resto queda mudo'),
-      duration_ms: z.number().int().min(1000).max(60000).optional().describe('Solo con foto: cuánto dura la historia y la canción (por defecto 15000). Con video manda el largo del video'),
+      duration_ms: z.number().int().min(1000).max(45000).optional().describe('Solo con foto: cuánto dura la historia y la canción (por defecto 15000, máximo 45000). Con video manda el largo del video, que con música puede durar hasta 45 s'),
     }).optional().describe('Canción del catálogo de Instagram. Reemplaza el audio del video. Con una foto el MCP arma un video de duration_ms. Instagram no dibuja tarjeta de la canción: la historia la muestra arriba, junto al nombre'),
   },
 }, uploadStory);

@@ -134,7 +134,9 @@ rupload_igvideo · x-instagram-rupload-params:
   historia dura 5 s y la canción se corta ahí. El video no necesita pista de
   audio propia.
 - **Sin tope de 45 s por la API**: un video de 55 s salió con la canción
-  sonando los 55 s. El límite de 45 s es del editor de la app.
+  sonando los 55 s. El límite de 45 s es del editor de la app; el MCP lo
+  respeta igual (`upload_story` rechaza música de más de 45 s) para no hacer
+  nada que un usuario normal no pueda, por licencias o atribución.
 - **Si el tramo se pasa del final de la canción**, la canción no vuelve a
   empezar: el resto del video queda mudo (Feel Good Inc. dura 3:42; desde
   3:36 con un video de 10 s sonó 6,6 s y después silencio).
