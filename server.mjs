@@ -29,16 +29,19 @@ const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const localTime = (unix) => new Date(unix * 1000).toLocaleString('es-AR', {
   weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 });
-const EXPIRED = 'Instagram rechazó la sesión (login_required): volver a entrar con authenticate (abre una página local de login para el usuario).';
+// Errores de sesión: con cualquiera de los dos, la tool abre sola la página
+// de login y, si el usuario entra, se vuelve a ejecutar.
+const EXPIRED = 'Instagram cerró la sesión (login_required).';
+const NO_SESSION = 'No hay sesión de Instagram.';
 
 async function pickSession(account) {
   const wanted = account?.replace(/^@/, '') || PINNED;
   if (PINNED && account && wanted !== PINNED) return { error: `Este proyecto publica solo en @${PINNED} (IG_MCP_ACCOUNT).` };
   const all = await api.loadSessions(HOME);
-  if (!all.length) return { error: 'No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).' };
+  if (!all.length) return { error: NO_SESSION };
   if (wanted) {
     const s = all.find((x) => x.username === wanted);
-    return s ? { session: s } : { error: `No hay sesión de @${wanted} (hay: ${all.map((x) => '@' + x.username).join(', ')}).` };
+    return s ? { session: s } : { error: NO_SESSION };
   }
   if (all.length > 1) return { error: `Hay varias cuentas (${all.map((x) => '@' + x.username).join(', ')}): pasar account.` };
   return { session: all[0] };
@@ -58,21 +61,42 @@ async function loginAccount({ username, password }) {
 
 // Abre una página local para que el usuario escriba usuario y contraseña: la
 // contraseña no pasa por el chat. Espera a que entre (o a que pasen 10 min).
-async function authenticate({ account }, extra) {
-  const username = account?.replace(/^@/, '') || PINNED || '';
-  const { url, done } = await loginPage({ username, locked: Boolean(PINNED), onSubmit: loginAccount });
-  console.error(`ig-mcp: login en ${url}`);
-  const token = extra?._meta?.progressToken;
-  if (token !== undefined) {
-    await extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: 0, message: `Abrí ${url} para iniciar sesión` } }).catch(() => {});
-  }
-  const r = await done;
-  return r.ok ? text(r.message) : fail(`${r.error} (página de login: ${url}, ya cerrada)`);
+// Una sola página a la vez: si ya hay una abierta, se espera esa.
+let pending = null;
+function loginFlow(account, extra) {
+  if (pending) return pending;
+  pending = (async () => {
+    const username = account?.replace(/^@/, '') || PINNED || '';
+    const { url, done } = await loginPage({ username, locked: Boolean(PINNED), open: !process.env.IG_MCP_NO_BROWSER, onSubmit: loginAccount });
+    console.error(`ig-mcp: login en ${url}`);
+    const token = extra?._meta?.progressToken;
+    if (token !== undefined) {
+      await extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: 0, message: `Abrí ${url} para iniciar sesión` } }).catch(() => {});
+    }
+    const r = await done;
+    return { ...r, url };
+  })().finally(() => { pending = null; });
+  return pending;
 }
+
+async function authenticate({ account }, extra) {
+  const r = await loginFlow(account, extra);
+  return r.ok ? text(r.message) : fail(`${r.error} (página de login: ${r.url}, ya cerrada)`);
+}
+
+// Si la tool falla por falta de sesión, abre el login y la repite una vez.
+const withLogin = (fn) => async (args, extra) => {
+  const r = await fn(args, extra);
+  const why = r?.isError && r.content?.[0]?.text;
+  if (why !== EXPIRED && why !== NO_SESSION) return r;
+  const l = await loginFlow(args?.account, extra);
+  if (!l.ok) return fail(`${why} Se abrió la página de login y no se pudo entrar: ${l.error}`);
+  return fn(args, extra);
+};
 
 async function listAccounts() {
   const all = await api.loadSessions(HOME);
-  if (!all.length) return text('No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).');
+  if (!all.length) return fail(NO_SESSION);
   const lines = [];
   for (const s of all) {
     const me = await api.userInfo(s);
@@ -202,16 +226,16 @@ Qué se puede hacer:
 
 Qué no se puede: otros stickers (link, mención, ubicación...), programar, leer respuestas, publicar en el feed o reels.
 
-Flujo típico: (0) authenticate si no hay sesión; (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
+Flujo típico: (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
 
 Documentación: README.md (capacidades, tools, ejemplos), docs/stickers/<tipo>.md (qué es cada sticker, cómo se ve, propiedades y cómo ocupa el slot: question, poll, slider, countdown, music) y docs/endpoints.md (los requests).
 
-Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si no hay sesión o una tool dice que venció: llamar a authenticate: abre una página local donde el usuario escribe usuario y contraseña (nunca pedirla por el chat).`;
+Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Sesión: si no hay o venció, cualquier tool abre sola en el navegador una página local de login, espera a que el usuario entre (hasta 10 min) y sigue. Avisarle al usuario que escriba usuario y contraseña en esa página; nunca pedir la contraseña por el chat. authenticate hace lo mismo a pedido (cambiar de cuenta o renovar).`;
 
 const server = new McpServer({ name: 'ig-mcp', version: '0.5.0' }, { instructions: INSTRUCTIONS });
 
 server.registerTool('authenticate', {
-  description: 'Inicia sesión en Instagram y guarda la sesión de la cuenta (reemplaza la anterior). Hace falta la primera vez y cuando otra tool diga que la sesión venció. Abre en el navegador una página local (127.0.0.1) donde el usuario escribe usuario y contraseña: no pedirle la contraseña por el chat. La tool espera hasta que el usuario entre (hasta 10 minutos) y devuelve el usuario con sesión o el motivo del error. Avisarle al usuario que se abrió la página antes de llamarla. No soporta verificación en dos pasos.',
+  description: 'Inicia sesión en Instagram y guarda la sesión de la cuenta (reemplaza la anterior). Normalmente no hace falta llamarla: las demás tools abren el login solas si no hay sesión o venció. Usarla para entrar a pedido del usuario o cambiar de cuenta. Abre en el navegador una página local (127.0.0.1) donde el usuario escribe usuario y contraseña: no pedirle la contraseña por el chat. La tool espera hasta que el usuario entre (hasta 10 minutos) y devuelve el usuario con sesión o el motivo del error. Avisarle al usuario que se abrió la página antes de llamarla. No soporta verificación en dos pasos.',
   inputSchema: {
     account: z.string().optional().describe('Usuario a precargar en la página (con o sin @). Si el proyecto fija IG_MCP_ACCOUNT, se usa esa y no se puede cambiar'),
   },
@@ -220,7 +244,7 @@ server.registerTool('authenticate', {
 server.registerTool('list_accounts', {
   description: 'Lista las cuentas con sesión guardada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
   inputSchema: {},
-}, listAccounts);
+}, withLogin(listAccounts));
 
 server.registerTool('upload_story', {
   description: `Publica ya una historia de Instagram. Devuelve el id de la historia.
@@ -266,7 +290,7 @@ audience "besties" (Mejores amigos) para probar; "public" es visible para todos 
       duration_ms: z.number().int().min(1000).max(45000).optional().describe('Solo con foto: cuánto dura la historia y la canción, en ms (por defecto 15000, máximo 45000). Con video se usa el largo del video'),
     }).optional().describe('Canción del catálogo de Instagram (ver search_music). Reemplaza el audio del video'),
   },
-}, uploadStory);
+}, withLogin(uploadStory));
 
 server.registerTool('search_music', {
   description: 'Busca canciones en el catálogo de música de Instagram (el mismo del sticker de música de la app). Devuelve hasta 15 resultados: título — artista · duración · explícita · id · destacados (momentos que sugiere Instagram para empezar, en m:ss). Pasar el id y un destacado (en ms) a upload_story.music. No publica nada.',
@@ -274,7 +298,7 @@ server.registerTool('search_music', {
     query: z.string().min(1).describe('Canción, artista o palabras (ej. "gorillaz feel good")'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
-}, searchMusic);
+}, withLogin(searchMusic));
 
 server.registerTool('delete_story', {
   description: 'Borra una historia activa de la cuenta, por su id (de list_stories o de upload_story). Irreversible: pedir OK al usuario, salvo que sea una prueba que el propio agente publicó en Mejores amigos.',
@@ -282,13 +306,13 @@ server.registerTool('delete_story', {
     id: z.string().describe('id de la historia'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
-}, deleteStory);
+}, withLogin(deleteStory));
 
 server.registerTool('list_stories', {
   description: 'Historias activas de la cuenta (las de las últimas 24 h), una por línea: hora · público (pública o Mejores amigos) · foto o video y duración · canción · id · preguntas. Usarla para confirmar una publicación o para obtener ids. No publica nada.',
   inputSchema: {
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
-}, listStories);
+}, withLogin(listStories));
 
 await server.connect(new StdioServerTransport());

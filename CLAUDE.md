@@ -9,7 +9,8 @@ Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
   la captura y cómo pasar un request al MCP.
 - **La sesión sale de `authenticate`** (`lib/login.mjs`): abre una página
   local (`lib/login-page.mjs`) donde el usuario escribe usuario y contraseña.
-  Nunca pedir ni pasar la contraseña por el chat, ni guardarla.
+  Si una tool no tiene sesión o venció, abre esa página sola y se repite al
+  entrar. Nunca pedir ni pasar la contraseña por el chat, ni guardarla.
 - **El MCP no usa el emulador.** El emulador de `research/` es solo para
   investigar y documentar (capturar endpoints, calibrar stickers). Publicar y
   verificar va por la API; lo que no se pueda hacer sin emulador, no se hace.

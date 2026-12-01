@@ -41,7 +41,7 @@ Lo que falta: [`TODO.md`](TODO.md).
 | `list_stories` | Confirmar una publicación u obtener ids | una línea por historia activa: hora, público, foto/video, canción, id, preguntas |
 | `delete_story` | Borrar una historia por id | confirmación |
 | `list_accounts` | Saber qué cuentas hay y si la sesión sigue viva | una línea por cuenta |
-| `authenticate` | Iniciar sesión (la primera vez o cuando la sesión vence): abre una página local donde el usuario escribe usuario y contraseña, y espera | usuario con sesión guardada, o el motivo del error |
+| `authenticate` | Iniciar sesión a pedido o cambiar de cuenta (las demás tools abren el login solas si hace falta): abre una página local donde el usuario escribe usuario y contraseña, y espera | usuario con sesión guardada, o el motivo del error |
 
 `account` es opcional en todas: hace falta solo con más de una cuenta
 con sesión, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
@@ -113,9 +113,10 @@ Video con cuenta regresiva:
 - `delete_story` es irreversible: pedir OK, salvo pruebas propias en
   Mejores amigos.
 - No dibujar en la imagen los stickers interactivos: los dibuja Instagram.
-- Si no hay sesión o una tool dice que venció: avisarle al usuario y llamar
-  a `authenticate`, que abre la página de login en el navegador. Nunca pedir
-  la contraseña por el chat.
+- Sin sesión o con la sesión vencida, cualquier tool abre sola la página de
+  login en el navegador, espera a que el usuario entre (hasta 10 minutos) y
+  sigue. Avisarle al usuario que escriba ahí usuario y contraseña; nunca
+  pedirla por el chat.
 
 ## Instalación
 
