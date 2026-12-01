@@ -4,7 +4,7 @@ Cada flujo nuevo se captura con [`research/`](research/README.md) haciendo la
 acción a mano en la app (para Mejores amigos), y se replica en
 `lib/app-api.mjs`.
 
-- [ ] **Verificación en dos pasos y checkpoint en el login.** `authenticate`
+- [ ] **Verificación en dos pasos y checkpoint en el login.** el login
   solo hace usuario y contraseña. Capturar el login de una cuenta con 2FA y
   el de "¿Fuiste vos?" para sumar el paso del código.
 - [ ] **Programar historias.** Ver si la app lo permite para historias; si no,

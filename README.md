@@ -20,7 +20,7 @@ replicados directo contra `i.instagram.com`. No usa navegador ni emulador.
 | Sticker de deslizador con emoji | ✅ | `upload_story.slider` |
 | Sticker de cuenta regresiva | ✅ | `upload_story.countdown` |
 | Música del catálogo de Instagram (hasta 45 s) | ✅ | `search_music` + `upload_story.music` |
-| Iniciar sesión con usuario y contraseña (página local, sin pasar por el chat) | ✅ | `authenticate` |
+| Iniciar sesión con usuario y contraseña, sin pasar por el chat | ✅ | `/mcp` → ig-mcp → Authenticate (OAuth) |
 | Verificación en dos pasos (código) | ❌ | no implementado |
 | Ver las historias activas | ✅ | `list_stories` |
 | Borrar una historia | ✅ | `delete_story` |
@@ -41,10 +41,9 @@ Lo que falta: [`TODO.md`](TODO.md).
 | `list_stories` | Confirmar una publicación u obtener ids | una línea por historia activa: hora, público, foto/video, canción, id, preguntas |
 | `delete_story` | Borrar una historia por id | confirmación |
 | `list_accounts` | Saber qué cuentas hay y si la sesión sigue viva | una línea por cuenta |
-| `authenticate` | Iniciar sesión (la primera vez o cuando la sesión vence): abre una página local donde el usuario escribe usuario y contraseña, y espera | usuario con sesión guardada, o el motivo del error |
 
-`account` es opcional en todas: hace falta solo con más de una cuenta
-con sesión, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
+Cada conexión al MCP es de una sola cuenta de Instagram: la que se eligió al
+autenticarse. Las tools no reciben cuenta.
 
 ## Stickers: el `slot`
 
@@ -113,41 +112,52 @@ Video con cuenta regresiva:
 - `delete_story` es irreversible: pedir OK, salvo pruebas propias en
   Mejores amigos.
 - No dibujar en la imagen los stickers interactivos: los dibuja Instagram.
-- Si no hay sesión o una tool dice que venció: avisarle al usuario y llamar
-  a `authenticate`, que abre la página de login en el navegador. Nunca pedir
-  la contraseña por el chat.
+- Si el MCP figura como "Needs authentication" o una tool dice que la sesión
+  venció: pedirle al usuario que entre con `/mcp` → ig-mcp → Authenticate.
+  Nunca pedir la contraseña por el chat.
 
 ## Instalación
 
 Necesita Node 20+, y ffmpeg/ffprobe para video y música.
 
+Es un servidor HTTP local (`http://127.0.0.1:8765/mcp`) que tiene que estar
+corriendo; con systemd de usuario:
+
 ```bash
-git clone https://github.com/RemoYukoff/ig-mcp.git
-cd ig-mcp && npm install
-claude mcp add --scope user ig-mcp -- node "$PWD/server.mjs"
+git clone https://github.com/RemoYukoff/ig-mcp.git ~/repos/ig-mcp
+cd ~/repos/ig-mcp && npm install
+cp contrib/ig-mcp.service ~/.config/systemd/user/   # ajustar la ruta de node si hace falta
+systemctl --user enable --now ig-mcp
+claude mcp add --transport http --scope user ig-mcp http://127.0.0.1:8765/mcp
 ```
 
-La sesión se saca con la tool `authenticate`: abre en el navegador una página
-local (`127.0.0.1`, con un token en la URL) donde se escriben usuario y
-contraseña; la contraseña va directo a Instagram y no pasa por el agente. El entorno de [`research/`](research/README.md) (emulador con Frida)
-es solo para encontrar endpoints nuevos: el MCP no lo usa.
+**Login:** en Claude Code, `/mcp` → ig-mcp → **Authenticate**. Se abre en el
+navegador el formulario de Instagram (servido por el MCP local); al entrar,
+el MCP inicia sesión en Instagram como la app (`lib/login.mjs`), guarda la
+sesión y le devuelve al cliente un token OAuth atado a esa cuenta. La
+contraseña va del navegador al MCP y de ahí a Instagram: no pasa por el
+agente ni se guarda. Si Instagram cierra la sesión, ese token deja de valer y
+`/mcp` vuelve a pedir Authenticate.
+
+El entorno de [`research/`](research/README.md) (emulador con Frida) es solo
+para encontrar endpoints nuevos: el MCP no lo usa.
 
 ## Una cuenta por proyecto
 
 Para fijar la cuenta de un proyecto, agregar en su raíz un `.mcp.json` con el
-mismo nombre de server; pisa al de usuario y las tools usan solo esa cuenta:
+mismo nombre de server y `?account=` en la URL; pisa al de usuario, el
+formulario de login trae ese usuario fijo y un token de otra cuenta no sirve:
 
 ```json
 {
   "mcpServers": {
-    "ig-mcp": {
-      "command": "node",
-      "args": ["/ruta/a/ig-mcp/server.mjs"],
-      "env": { "IG_MCP_ACCOUNT": "mi.cuenta" }
-    }
+    "ig-mcp": { "type": "http", "url": "http://127.0.0.1:8765/mcp?account=mi.cuenta" }
   }
 }
 ```
+
+Claude Code guarda un token por URL: cada proyecto con su URL se autentica
+aparte.
 
 ## Datos
 
@@ -156,23 +166,24 @@ mismo nombre de server; pisa al de usuario y las tools usan solo esa cuenta:
 - `sessions/<usuario>.json` (0600): headers de la app (incluido el token
   `authorization`), ids del dispositivo, foto de perfil y fecha del login. La contraseña no se
   guarda.
+- `oauth.json` (0600): clientes OAuth registrados y hashes de los tokens que
+  tiene cada cliente, con su cuenta.
 
-El MCP nunca devuelve tokens. Si Instagram cierra la sesión, las tools lo
-dicen: volver a entrar con `authenticate`.
+El MCP nunca devuelve tokens.
 
 ## Variables
 
 | Variable | Por defecto |
 | --- | --- |
-| `IG_MCP_ACCOUNT` | sin fijar (cuenta del proyecto) |
+| `IG_MCP_PORT` | `8765` |
 | `IG_MCP_HOME` | `~/.local/share/ig-mcp` |
 
 ## Límites
 
-- La sesión es la de un dispositivo: el primer `authenticate` de una cuenta
+- La sesión es la de un dispositivo: el primer login de una cuenta
   declara un teléfono nuevo (Pixel 7) y los siguientes reusan sus ids. Si la
   cuenta cierra sesión en todos los dispositivos, o Instagram la invalida, hay
   que volver a entrar.
-- Sin verificación en dos pasos: con 2FA activado `authenticate` falla.
+- Sin verificación en dos pasos: con 2FA activado el login falla.
 - Si Instagram cambia los headers o el login de la app, hay que volver a
   capturarlos con `research/`.

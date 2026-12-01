@@ -1,6 +1,6 @@
 {
   "name": "ig-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "MCP para publicar historias de Instagram con la API interna de la app de Android (foto o video, Mejores amigos, stickers de pregunta, encuesta, deslizador y cuenta regresiva, música), más el entorno con Frida para capturar sus requests",

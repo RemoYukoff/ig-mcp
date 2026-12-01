@@ -1,0 +1,12 @@
+[Unit]
+Description=ig-mcp (MCP de historias de Instagram, http://127.0.0.1:8765/mcp)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env node %h/repos/ig-mcp/server.mjs
+# Si node no está en /usr/bin, poner su ruta (command -v node) y la de ffmpeg en PATH.
+Restart=on-failure
+Environment=PATH=/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

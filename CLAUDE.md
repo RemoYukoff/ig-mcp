@@ -7,9 +7,11 @@ Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
 - **Para sumar un flujo nuevo**, seguir
   [`research/README.md`](research/README.md): el emulador con Frida, cómo leer
   la captura y cómo pasar un request al MCP.
-- **La sesión sale de `authenticate`** (`lib/login.mjs`): abre una página
-  local (`lib/login-page.mjs`) donde el usuario escribe usuario y contraseña.
-  Nunca pedir ni pasar la contraseña por el chat, ni guardarla.
+- **El login es el OAuth del MCP** (`/mcp` → ig-mcp → Authenticate):
+  `lib/oauth.mjs` muestra el formulario (`lib/login-page.mjs`) y hace el login
+  de Instagram (`lib/login.mjs`). El MCP corre como servicio HTTP
+  (`systemctl --user restart ig-mcp` después de cambiar el código). Nunca
+  pedir ni pasar la contraseña por el chat, ni guardarla.
 - **El MCP no usa el emulador.** El emulador de `research/` es solo para
   investigar y documentar (capturar endpoints, calibrar stickers). Publicar y
   verificar va por la API; lo que no se pueda hacer sin emulador, no se hace.

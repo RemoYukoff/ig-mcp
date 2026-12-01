@@ -10,7 +10,7 @@ Los bodies firmados son `signed_body=SIGNATURE.<json>` en urlencoded.
 
 ## Login
 
-Lo hace `lib/login.mjs` (tool `authenticate`, con usuario y contraseña de la página local de `lib/login-page.mjs`). Va por HTTP/2 (`node:http2`): por HTTP/1.1 el login respondió 429, y con
+Lo hace `lib/login.mjs`, con el usuario y la contraseña del formulario de OAuth (`/mcp` → Authenticate, `lib/oauth.mjs`). Va por HTTP/2 (`node:http2`): por HTTP/1.1 el login respondió 429, y con
 `fetch`, que agrega `sec-fetch-mode`, Instagram responde 400 `SecFetch Policy
 violation` a los requests sin sesión.
 

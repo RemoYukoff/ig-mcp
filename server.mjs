@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 // MCP para publicar historias de Instagram con la API interna de la app de
-// Android (lib/app-api.mjs). La sesión sale de authenticate (usuario y
-// contraseña, lib/login.mjs): no hace falta emulador ni navegador.
+// Android (lib/app-api.mjs). Corre como servidor HTTP local
+// (http://127.0.0.1:8765/mcp). El login es el OAuth del cliente MCP
+// (/mcp → Authenticate en Claude Code, lib/oauth.mjs): abre un formulario
+// local de usuario y contraseña de Instagram (lib/login.mjs) y el token que
+// recibe el cliente queda atado a esa cuenta.
 //
 // Datos en ~/.local/share/ig-mcp (o IG_MCP_HOME):
 //   sessions/<usuario>.json   headers de la app e ids del dispositivo (0600)
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { readFile, stat, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
@@ -17,11 +22,14 @@ import { homedir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import * as api from './lib/app-api.mjs';
 import { login } from './lib/login.mjs';
-import { loginPage } from './lib/login-page.mjs';
+import { createOAuth } from './lib/oauth.mjs';
 
 const HOME = process.env.IG_MCP_HOME ?? join(homedir(), '.local/share/ig-mcp');
-// IG_MCP_ACCOUNT fija la cuenta del proyecto (ver README).
-const PINNED = process.env.IG_MCP_ACCOUNT?.replace(/^@/, '') || null;
+const PORT = Number(process.env.IG_MCP_PORT ?? 8765);
+const BASE = `http://127.0.0.1:${PORT}`;
+// Cuenta del token OAuth del request en curso.
+const ctx = new AsyncLocalStorage();
+const current = () => ctx.getStore()?.account;
 
 const run = promisify(execFile);
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -29,57 +37,32 @@ const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const localTime = (unix) => new Date(unix * 1000).toLocaleString('es-AR', {
   weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 });
-const EXPIRED = 'Instagram rechazó la sesión (login_required): volver a entrar con authenticate (abre una página local de login para el usuario).';
+const EXPIRED = 'Instagram cerró la sesión (login_required). El usuario tiene que volver a entrar: en Claude Code, /mcp → ig-mcp → Authenticate.';
 
 async function pickSession(account) {
-  const wanted = account?.replace(/^@/, '') || PINNED;
-  if (PINNED && account && wanted !== PINNED) return { error: `Este proyecto publica solo en @${PINNED} (IG_MCP_ACCOUNT).` };
-  const all = await api.loadSessions(HOME);
-  if (!all.length) return { error: 'No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).' };
-  if (wanted) {
-    const s = all.find((x) => x.username === wanted);
-    return s ? { session: s } : { error: `No hay sesión de @${wanted} (hay: ${all.map((x) => '@' + x.username).join(', ')}).` };
-  }
-  if (all.length > 1) return { error: `Hay varias cuentas (${all.map((x) => '@' + x.username).join(', ')}): pasar account.` };
-  return { session: all[0] };
+  const bound = current();
+  if (account && account.replace(/^@/, '') !== bound) return { error: `Esta conexión es de @${bound}: no puede usar @${account.replace(/^@/, '')}.` };
+  const s = (await api.loadSessions(HOME)).find((x) => x.username === bound);
+  return s ? { session: s } : { error: EXPIRED };
 }
 
-// Login de una cuenta; devuelve { ok, message } o { error }.
+// Login del formulario de OAuth; devuelve { ok, username } o { error }.
 async function loginAccount({ username, password }) {
-  if (PINNED && username !== PINNED) return { error: `Este proyecto usa solo @${PINNED} (IG_MCP_ACCOUNT).` };
   const previous = (await api.loadSessions(HOME)).find((x) => x.username === username) ?? null;
   const r = await login({ username, password, previous });
   if (r.error) return r;
   const me = await api.userInfo(r.session);
   if (me.error) return { error: `Instagram dio la sesión pero no la acepta: ${me.error}` };
   await api.saveSession(HOME, r.session);
-  return { ok: true, message: `Sesión de @${r.session.username} guardada (${previous ? 'mismo dispositivo que la sesión anterior' : 'dispositivo nuevo'}).` };
-}
-
-// Abre una página local para que el usuario escriba usuario y contraseña: la
-// contraseña no pasa por el chat. Espera a que entre (o a que pasen 10 min).
-async function authenticate({ account }, extra) {
-  const username = account?.replace(/^@/, '') || PINNED || '';
-  const { url, done } = await loginPage({ username, locked: Boolean(PINNED), onSubmit: loginAccount });
-  console.error(`ig-mcp: login en ${url}`);
-  const token = extra?._meta?.progressToken;
-  if (token !== undefined) {
-    await extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: 0, message: `Abrí ${url} para iniciar sesión` } }).catch(() => {});
-  }
-  const r = await done;
-  return r.ok ? text(r.message) : fail(`${r.error} (página de login: ${url}, ya cerrada)`);
+  return { ok: true, username: r.session.username };
 }
 
 async function listAccounts() {
-  const all = await api.loadSessions(HOME);
-  if (!all.length) return text('No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).');
-  const lines = [];
-  for (const s of all) {
-    const me = await api.userInfo(s);
-    const state = me.error ? (me.loginRequired ? 'sesión vencida' : `error: ${me.error}`) : 'sesión ok';
-    lines.push(`@${s.username} · capturada ${s.capturedAt ?? '?'} · ${state}${PINNED === s.username ? ' · cuenta del proyecto' : ''}`);
-  }
-  return text(lines.join('\n'));
+  const { session, error } = await pickSession();
+  if (error) return fail(error);
+  const me = await api.userInfo(session);
+  if (me.error) return me.loginRequired ? fail(EXPIRED) : fail(`@${session.username}: ${me.error}`);
+  return text(`@${session.username} · sesión ok · desde ${session.loggedInAt ?? session.importedAt ?? '?'}`);
 }
 
 const VIDEO = new Set(['.mp4', '.mov']);
@@ -202,23 +185,25 @@ Qué se puede hacer:
 
 Qué no se puede: otros stickers (link, mención, ubicación...), programar, leer respuestas, publicar en el feed o reels.
 
-Flujo típico: (0) authenticate si no hay sesión; (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
+Flujo típico: (1) list_accounts para ver la cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
 
 Documentación: README.md (capacidades, tools, ejemplos), docs/stickers/<tipo>.md (qué es cada sticker, cómo se ve, propiedades y cómo ocupa el slot: question, poll, slider, countdown, music) y docs/endpoints.md (los requests).
 
-Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si no hay sesión o una tool dice que venció: llamar a authenticate: abre una página local donde el usuario escribe usuario y contraseña (nunca pedirla por el chat).`;
+Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Cada conexión al MCP es de una sola cuenta: la que eligió el usuario al autenticarse. Si una tool dice que la sesión venció, avisarle al usuario que entre con /mcp → ig-mcp → Authenticate; nunca pedir la contraseña por el chat.`;
 
-const server = new McpServer({ name: 'ig-mcp', version: '0.5.0' }, { instructions: INSTRUCTIONS });
-
-server.registerTool('authenticate', {
-  description: 'Inicia sesión en Instagram y guarda la sesión de la cuenta (reemplaza la anterior). Hace falta la primera vez y cuando otra tool diga que la sesión venció. Abre en el navegador una página local (127.0.0.1) donde el usuario escribe usuario y contraseña: no pedirle la contraseña por el chat. La tool espera hasta que el usuario entre (hasta 10 minutos) y devuelve el usuario con sesión o el motivo del error. Avisarle al usuario que se abrió la página antes de llamarla. No soporta verificación en dos pasos.',
-  inputSchema: {
-    account: z.string().optional().describe('Usuario a precargar en la página (con o sin @). Si el proyecto fija IG_MCP_ACCOUNT, se usa esa y no se puede cambiar'),
-  },
-}, authenticate);
+function buildServer() {
+const server = new McpServer({ name: 'ig-mcp', version: '0.6.0' }, { instructions: INSTRUCTIONS });
+// Si Instagram cerró la sesión, el token del cliente deja de valer y el
+// cliente vuelve a pedir Authenticate.
+const register = server.registerTool.bind(server);
+server.registerTool = (name, def, fn) => register(name, def, async (...a) => {
+  const r = await fn(...a);
+  if (r?.isError && r.content?.[0]?.text === EXPIRED && current()) await oauth.revoke(current());
+  return r;
+});
 
 server.registerTool('list_accounts', {
-  description: 'Lista las cuentas con sesión guardada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
+  description: 'La cuenta de Instagram de esta conexión (la que eligió el usuario en /mcp → Authenticate) y si Instagram todavía acepta la sesión. Usarla para saber en qué cuenta se publica o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
   inputSchema: {},
 }, listAccounts);
 
@@ -239,7 +224,6 @@ Música (music): id de search_music y start_ms. Reemplaza todo el audio del vide
 audience "besties" (Mejores amigos) para probar; "public" es visible para todos los seguidores: pedir OK al usuario antes.`,
   inputSchema: {
     path: z.string().describe('Ruta absoluta a la foto (.png/.jpg) o al video (.mp4/.mov)'),
-    account: z.string().optional().describe('Usuario de Instagram (con o sin @). Opcional si hay una sola sesión o si el proyecto fija IG_MCP_ACCOUNT'),
     audience: z.enum(['public', 'besties']).default('public').describe('"public": todos los seguidores (pedir OK). "besties": solo Mejores amigos, para pruebas'),
     question: z.object({
       text: z.string().min(1).describe('La pregunta que muestra el sticker'),
@@ -272,7 +256,6 @@ server.registerTool('search_music', {
   description: 'Busca canciones en el catálogo de música de Instagram (el mismo del sticker de música de la app). Devuelve hasta 15 resultados: título — artista · duración · explícita · id · destacados (momentos que sugiere Instagram para empezar, en m:ss). Pasar el id y un destacado (en ms) a upload_story.music. No publica nada.',
   inputSchema: {
     query: z.string().min(1).describe('Canción, artista o palabras (ej. "gorillaz feel good")'),
-    account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
 }, searchMusic);
 
@@ -280,15 +263,40 @@ server.registerTool('delete_story', {
   description: 'Borra una historia activa de la cuenta, por su id (de list_stories o de upload_story). Irreversible: pedir OK al usuario, salvo que sea una prueba que el propio agente publicó en Mejores amigos.',
   inputSchema: {
     id: z.string().describe('id de la historia'),
-    account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
 }, deleteStory);
 
 server.registerTool('list_stories', {
   description: 'Historias activas de la cuenta (las de las últimas 24 h), una por línea: hora · público (pública o Mejores amigos) · foto o video y duración · canción · id · preguntas. Usarla para confirmar una publicación o para obtener ids. No publica nada.',
   inputSchema: {
-    account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
 }, listStories);
 
-await server.connect(new StdioServerTransport());
+return server;
+}
+
+const oauth = createOAuth({ home: HOME, base: BASE, login: loginAccount });
+
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, BASE);
+    if (await oauth.handle(req, res, url)) return;
+    if (url.pathname !== '/mcp') { res.writeHead(404).end(); return; }
+    const account = await oauth.verify(req.headers.authorization);
+    if (!account) return oauth.challenge(res, `/mcp${url.search}`);
+    const pinned = oauth.accountOf(url.href);
+    if (pinned && pinned !== account) {
+      res.writeHead(403, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ error: `Esta URL es de @${pinned} y el token de @${account}: volver a autenticar.` }));
+    }
+    const server = buildServer();
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => { transport.close(); server.close(); });
+    await server.connect(transport);
+    await ctx.run({ account }, () => transport.handleRequest(req, res));
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
+    res.end(String(e.message ?? e));
+  }
+}).listen(PORT, '127.0.0.1', () => console.error(`ig-mcp en ${BASE}/mcp`));
