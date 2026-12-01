@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import * as api from './lib/app-api.mjs';
 import { login } from './lib/login.mjs';
+import { loginPage } from './lib/login-page.mjs';
 
 const HOME = process.env.IG_MCP_HOME ?? join(homedir(), '.local/share/ig-mcp');
 // IG_MCP_ACCOUNT fija la cuenta del proyecto (ver README).
@@ -28,13 +29,13 @@ const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const localTime = (unix) => new Date(unix * 1000).toLocaleString('es-AR', {
   weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 });
-const EXPIRED = 'Instagram rechazó la sesión (login_required): volver a entrar con authenticate (pedirle usuario y contraseña al usuario).';
+const EXPIRED = 'Instagram rechazó la sesión (login_required): volver a entrar con authenticate (abre una página local de login para el usuario).';
 
 async function pickSession(account) {
   const wanted = account?.replace(/^@/, '') || PINNED;
   if (PINNED && account && wanted !== PINNED) return { error: `Este proyecto publica solo en @${PINNED} (IG_MCP_ACCOUNT).` };
   const all = await api.loadSessions(HOME);
-  if (!all.length) return { error: 'No hay sesiones: entrar con authenticate (pedirle usuario y contraseña al usuario).' };
+  if (!all.length) return { error: 'No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).' };
   if (wanted) {
     const s = all.find((x) => x.username === wanted);
     return s ? { session: s } : { error: `No hay sesión de @${wanted} (hay: ${all.map((x) => '@' + x.username).join(', ')}).` };
@@ -43,22 +44,35 @@ async function pickSession(account) {
   return { session: all[0] };
 }
 
-async function authenticate({ username, password }) {
-  const user = username.trim().replace(/^@/, '');
-  if (PINNED && user !== PINNED) return fail(`Este proyecto usa solo @${PINNED} (IG_MCP_ACCOUNT).`);
-  const previous = (await api.loadSessions(HOME)).find((x) => x.username === user) ?? null;
-  let r;
-  try { r = await login({ username: user, password, previous }); } catch (e) { return fail(`No se pudo conectar con Instagram: ${e.message}`); }
-  if (r.error) return fail(r.error);
+// Login de una cuenta; devuelve { ok, message } o { error }.
+async function loginAccount({ username, password }) {
+  if (PINNED && username !== PINNED) return { error: `Este proyecto usa solo @${PINNED} (IG_MCP_ACCOUNT).` };
+  const previous = (await api.loadSessions(HOME)).find((x) => x.username === username) ?? null;
+  const r = await login({ username, password, previous });
+  if (r.error) return r;
   const me = await api.userInfo(r.session);
-  if (me.error) return fail(`Instagram dio la sesión pero no la acepta: ${me.error}`);
+  if (me.error) return { error: `Instagram dio la sesión pero no la acepta: ${me.error}` };
   await api.saveSession(HOME, r.session);
-  return text(`Sesión de @${r.session.username} guardada (${previous ? 'mismo dispositivo que la sesión anterior' : 'dispositivo nuevo'}). La contraseña no se guarda.`);
+  return { ok: true, message: `Sesión de @${r.session.username} guardada (${previous ? 'mismo dispositivo que la sesión anterior' : 'dispositivo nuevo'}).` };
+}
+
+// Abre una página local para que el usuario escriba usuario y contraseña: la
+// contraseña no pasa por el chat. Espera a que entre (o a que pasen 10 min).
+async function authenticate({ account }, extra) {
+  const username = account?.replace(/^@/, '') || PINNED || '';
+  const { url, done } = await loginPage({ username, locked: Boolean(PINNED), onSubmit: loginAccount });
+  console.error(`ig-mcp: login en ${url}`);
+  const token = extra?._meta?.progressToken;
+  if (token !== undefined) {
+    await extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: 0, message: `Abrí ${url} para iniciar sesión` } }).catch(() => {});
+  }
+  const r = await done;
+  return r.ok ? text(r.message) : fail(`${r.error} (página de login: ${url}, ya cerrada)`);
 }
 
 async function listAccounts() {
   const all = await api.loadSessions(HOME);
-  if (!all.length) return text('No hay sesiones: entrar con authenticate (pedirle usuario y contraseña al usuario).');
+  if (!all.length) return text('No hay sesiones: entrar con authenticate (abre una página local de login para el usuario).');
   const lines = [];
   for (const s of all) {
     const me = await api.userInfo(s);
@@ -192,15 +206,14 @@ Flujo típico: (0) authenticate si no hay sesión; (1) list_accounts si no se sa
 
 Documentación: README.md (capacidades, tools, ejemplos), docs/stickers/<tipo>.md (qué es cada sticker, cómo se ve, propiedades y cómo ocupa el slot: question, poll, slider, countdown, music) y docs/endpoints.md (los requests).
 
-Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si no hay sesión o una tool dice que venció: pedirle usuario y contraseña al usuario y llamar a authenticate (un intento; si falla, mostrar el motivo y esperar al usuario).`;
+Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si no hay sesión o una tool dice que venció: llamar a authenticate: abre una página local donde el usuario escribe usuario y contraseña (nunca pedirla por el chat).`;
 
 const server = new McpServer({ name: 'ig-mcp', version: '0.5.0' }, { instructions: INSTRUCTIONS });
 
 server.registerTool('authenticate', {
-  description: 'Inicia sesión en Instagram con usuario y contraseña, como la app de Android, y guarda la sesión de esa cuenta (reemplaza la anterior). Hace falta la primera vez y cuando otra tool diga que la sesión venció. Pedirle usuario y contraseña al usuario; no inventarlos ni reintentar con otros: cada intento fallido cuenta para Instagram. La contraseña no se guarda. Si Instagram pide confirmar el inicio de sesión, el usuario lo aprueba en su teléfono y se reintenta. No soporta verificación en dos pasos.',
+  description: 'Inicia sesión en Instagram y guarda la sesión de la cuenta (reemplaza la anterior). Hace falta la primera vez y cuando otra tool diga que la sesión venció. Abre en el navegador una página local (127.0.0.1) donde el usuario escribe usuario y contraseña: no pedirle la contraseña por el chat. La tool espera hasta que el usuario entre (hasta 10 minutos) y devuelve el usuario con sesión o el motivo del error. Avisarle al usuario que se abrió la página antes de llamarla. No soporta verificación en dos pasos.',
   inputSchema: {
-    username: z.string().describe('Usuario de Instagram (con o sin @)'),
-    password: z.string().describe('Contraseña de la cuenta'),
+    account: z.string().optional().describe('Usuario a precargar en la página (con o sin @). Si el proyecto fija IG_MCP_ACCOUNT, se usa esa y no se puede cambiar'),
   },
 }, authenticate);
 

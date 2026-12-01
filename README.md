@@ -20,7 +20,7 @@ replicados directo contra `i.instagram.com`. No usa navegador ni emulador.
 | Sticker de deslizador con emoji | ✅ | `upload_story.slider` |
 | Sticker de cuenta regresiva | ✅ | `upload_story.countdown` |
 | Música del catálogo de Instagram (hasta 45 s) | ✅ | `search_music` + `upload_story.music` |
-| Iniciar sesión con usuario y contraseña | ✅ | `authenticate` |
+| Iniciar sesión con usuario y contraseña (página local, sin pasar por el chat) | ✅ | `authenticate` |
 | Verificación en dos pasos (código) | ❌ | no implementado |
 | Ver las historias activas | ✅ | `list_stories` |
 | Borrar una historia | ✅ | `delete_story` |
@@ -41,7 +41,7 @@ Lo que falta: [`TODO.md`](TODO.md).
 | `list_stories` | Confirmar una publicación u obtener ids | una línea por historia activa: hora, público, foto/video, canción, id, preguntas |
 | `delete_story` | Borrar una historia por id | confirmación |
 | `list_accounts` | Saber qué cuentas hay y si la sesión sigue viva | una línea por cuenta |
-| `authenticate` | Iniciar sesión con usuario y contraseña (la primera vez o cuando la sesión vence) | usuario con sesión guardada |
+| `authenticate` | Iniciar sesión (la primera vez o cuando la sesión vence): abre una página local donde el usuario escribe usuario y contraseña, y espera | usuario con sesión guardada, o el motivo del error |
 
 `account` es opcional en todas: hace falta solo con más de una cuenta
 con sesión, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
@@ -113,9 +113,9 @@ Video con cuenta regresiva:
 - `delete_story` es irreversible: pedir OK, salvo pruebas propias en
   Mejores amigos.
 - No dibujar en la imagen los stickers interactivos: los dibuja Instagram.
-- Si no hay sesión o una tool dice que venció: pedirle usuario y contraseña
-  al usuario y llamar a `authenticate`. Un intento: si falla, mostrar el
-  motivo y esperar (cada intento fallido cuenta para Instagram).
+- Si no hay sesión o una tool dice que venció: avisarle al usuario y llamar
+  a `authenticate`, que abre la página de login en el navegador. Nunca pedir
+  la contraseña por el chat.
 
 ## Instalación
 
@@ -127,8 +127,9 @@ cd ig-mcp && npm install
 claude mcp add --scope user ig-mcp -- node "$PWD/server.mjs"
 ```
 
-La sesión se saca con la tool `authenticate` (usuario y contraseña de la
-cuenta). El entorno de [`research/`](research/README.md) (emulador con Frida)
+La sesión se saca con la tool `authenticate`: abre en el navegador una página
+local (`127.0.0.1`, con un token en la URL) donde se escriben usuario y
+contraseña; la contraseña va directo a Instagram y no pasa por el agente. El entorno de [`research/`](research/README.md) (emulador con Frida)
 es solo para encontrar endpoints nuevos: el MCP no lo usa.
 
 ## Una cuenta por proyecto
