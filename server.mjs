@@ -186,7 +186,7 @@ Qué se puede hacer:
 - Poner una canción del catálogo de Instagram (music): buscarla con search_music y pasar su id. Suena y la historia muestra "artista · canción" arriba. Instagram no dibuja tarjeta de la canción: si se quiere una, va dibujada en la imagen.
 - Listar las historias activas (list_stories) y borrarlas (delete_story).
 
-Qué no se puede (todavía): sticker de link, mención, ubicación, hora, programar, leer respuestas, publicar en el feed o reels.
+Qué no se puede: otros stickers (link, mención, ubicación...), programar, leer respuestas, publicar en el feed o reels.
 
 Flujo típico: (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
 

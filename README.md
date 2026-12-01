@@ -23,7 +23,7 @@ replicados directo contra `i.instagram.com`. No usa navegador ni emulador.
 | Ver las historias activas | ✅ | `list_stories` |
 | Borrar una historia | ✅ | `delete_story` |
 | Tarjeta visible de la canción | ➖ | Instagram no la dibuja: dibujarla en la imagen si se quiere |
-| Sticker de link, mención, ubicación, hora | ❌ | no implementado (ubicación y hora: Instagram no los dibuja) |
+| Otros stickers (link, mención, ubicación...) | ❌ | no implementados |
 | Programar una historia | ❌ | no implementado: se publica en el momento |
 | Leer respuestas de stickers | ❌ | no implementado |
 | Feed, reels, carruseles | ❌ | fuera de alcance |

@@ -4,20 +4,16 @@ Un archivo por sticker: qué es, cómo se ve, sus propiedades en
 `upload_story`, cómo ocupa el `slot` y el detalle técnico de lo que manda el
 MCP.
 
-| Sticker | Parámetro de `upload_story` | Estado | Archivo |
-|---|---|---|---|
-| Pregunta | `question` | ✅ | [`question.md`](question.md) |
-| Encuesta (2 a 4 opciones) | `poll` | ✅ | [`poll.md`](poll.md) |
-| Deslizador con emoji | `slider` | ✅ | [`slider.md`](slider.md) |
-| Cuenta regresiva | `countdown` | ✅ | [`countdown.md`](countdown.md) |
-| Música | `music` | ✅ (sin tarjeta visible) | [`music.md`](music.md) |
-| Encuesta clásica ("A \| B") | — | ❌ sin medir | [`poll.md`](poll.md#encuesta-clásica) |
-| Mención | — | ❌ capturada, sin validar | [`no-soportados.md`](no-soportados.md) |
-| Ubicación, hora | — | ❌ Instagram no los dibuja | [`no-soportados.md`](no-soportados.md) |
-| Link, "Agregá el tuyo", polaroid | — | ❌ | [`no-soportados.md`](no-soportados.md) |
+| Sticker | Parámetro de `upload_story` | Archivo |
+|---|---|---|
+| Pregunta | `question` | [`question.md`](question.md) |
+| Encuesta (2 a 4 opciones) | `poll` | [`poll.md`](poll.md) |
+| Deslizador con emoji | `slider` | [`slider.md`](slider.md) |
+| Cuenta regresiva | `countdown` | [`countdown.md`](countdown.md) |
+| Música (sin tarjeta visible) | `music` | [`music.md`](music.md) |
 
-Se pueden combinar en una misma historia, uno de cada tipo, sobre foto o
-video.
+Son los únicos disponibles. Se pueden combinar en una misma historia, uno de
+cada tipo, sobre foto o video.
 
 ## El `slot`
 
