@@ -163,14 +163,14 @@ dispositivo: no commitearlo ni pegarlo en un chat. Al mostrar headers, tapar
 4. Replicarlo en `lib/app-api.mjs` con `call()`: la sesión ya pone los headers
    comunes; el request agrega solo los suyos.
 5. Probarlo publicando para Mejores amigos y confirmarlo con `list_stories`.
-6. Documentar lo aprendido (ver `docs/STICKERS.md` como ejemplo) y sacarlo de
+6. Documentar lo aprendido (`docs/endpoints.md`, y un `.md` en `docs/stickers/` si es un sticker) y sacarlo de
    `TODO.md`.
 
 ### Calibrar la posición de un sticker
 
 Se publica una grilla con el hueco donde tiene que caer el sticker dibujado en
 rojo, con el sticker pedido en ese mismo hueco, y se compara con una captura
-del teléfono. Así se midieron todos los de `docs/STICKERS.md`.
+del teléfono. Así se midieron todos los de `docs/stickers/`.
 
 `calibracion/grid.html` es la grilla base: 1080×1920, líneas cada 20 px y
 números cada 100, sin ninguna caja. La caja se dibuja pasándole el hueco en la

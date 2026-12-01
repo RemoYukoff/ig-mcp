@@ -17,7 +17,7 @@ Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
   mostrar headers, taparlos.
 - **Los stickers interactivos los dibuja Instagram**: no dibujarlos en la
   imagen. Para ubicar uno nuevo, medirlo con una imagen de calibración
-  ([`docs/STICKERS.md`](docs/STICKERS.md)). La tarjeta de la música no la
+  ([`docs/stickers/`](docs/stickers/README.md), un `.md` por sticker). La tarjeta de la música no la
   dibuja nadie: es libre.
 - **La documentación es para agentes**: las descripciones de las tools, las
   `instructions` del servidor (`server.mjs`) y el `README.md` tienen que

@@ -61,9 +61,11 @@ slot: [left, top, ancho, alto, grados]     // grados: horarios, alrededor del ce
 | `slider` | Llena el slot; forma natural ~2,1 : 1 |
 | `countdown` | Proporción fija ~1,695 : 1: lo más grande que entra, centrado |
 
-Medidas y modelos de cada uno: [`docs/STICKERS.md`](docs/STICKERS.md).
+Un archivo por sticker, con captura, propiedades y detalle técnico: [`docs/stickers/`](docs/stickers/README.md). Los requests: [`docs/endpoints.md`](docs/endpoints.md).
 
 ## Música
+
+Detalle: [`docs/stickers/music.md`](docs/stickers/music.md).
 
 1. `search_music` con el nombre de la canción o del artista → elegir un `id`
    y, si se quiere, un momento destacado.

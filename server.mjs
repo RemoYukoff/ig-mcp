@@ -190,6 +190,8 @@ Qué no se puede (todavía): sticker de link, mención, ubicación, hora, progra
 
 Flujo típico: (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
 
+Documentación: README.md (capacidades, tools, ejemplos), docs/stickers/<tipo>.md (qué es cada sticker, cómo se ve, propiedades y cómo ocupa el slot: question, poll, slider, countdown, music) y docs/endpoints.md (los requests).
+
 Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si una tool dice que la sesión venció, hay que capturar una nueva (research/README.md) e importarla con import_session; eso lo hace una persona.`;
 
 const server = new McpServer({ name: 'ig-mcp', version: '0.4.0' }, { instructions: INSTRUCTIONS });
@@ -216,6 +218,7 @@ Stickers (opcionales, combinables, uno de cada tipo): question, poll, slider, co
 - poll: llena el slot entero (ancho y alto), con 2 a 4 opciones.
 - slider: llena el slot entero; su forma natural es ~2,1 : 1.
 - countdown: proporción fija ~1,695 : 1; queda lo más grande que entra en el slot, centrada.
+Detalle y capturas de cada uno: docs/stickers/<tipo>.md.
 
 Música (music): id de search_music y start_ms. Reemplaza todo el audio del video (el sonido original se pierde). Dura lo que dura la historia: con video, el largo del video; con foto, duration_ms (el MCP arma un video con la foto fija). Si start_ms + duración pasa el final de la canción, el resto queda mudo. No dibuja tarjeta: la canción aparece arriba, junto al nombre de la cuenta.
 
