@@ -3,7 +3,7 @@
 Los stickers van en el body de `configure_to_story` como listas JSON:
 
 - `tap_models`: los stickers interactivos (la parte que se toca).
-- `static_models`: los que la app dibuja como capa fija (pregunta, hora).
+- `static_models`: la capa fija del sticker de pregunta.
 - `story_sticker_ids`: los ids de todos, separados por coma
   (`polling_sticker_v2,emoji_slider_😍,expressive_question_sticker,...`).
 
@@ -25,16 +25,8 @@ Los modelos son los que manda la app de Android 446.0.0.0.17.
 | Encuesta | Instagram | `tap_models` |
 | Deslizador con emoji | Instagram | `tap_models` |
 | Cuenta regresiva | Instagram | `tap_models` |
-| "Agregá el tuyo" | Instagram | `tap_models` |
-| Ubicación | **la app, en la imagen** | `tap_models` solo marca la zona tocable |
-| Hora | **la app, en la imagen** | `static_models` |
-| Mención | sin validar (probablemente la app, como la ubicación) | `tap_models` |
+| Mención | sin validar | `tap_models` |
 | Música | sin validar | `tap_models` (ver abajo) |
-
-Publicados por la API con la imagen limpia, la ubicación y la hora **no se
-ven**: Instagram guarda la ubicación (sale en `story_locations` de la
-historia) pero no la dibuja. Para usarlos hay que dibujarlos en la imagen y
-mandar el `tap_models` encima.
 
 Los ids tienen que ser los exactos de la app: con `polling_sticker_vibrant` (el
 id que devuelve la historia, no el que manda la app) la encuesta no se dibujó,
@@ -99,31 +91,6 @@ deslizador salió con el texto espejado.
 - Sin `countdown_id` Instagram crea una cuenta regresiva nueva.
 - **Manda el alto**: el ancho sale de una proporción fija (~1,70). Pedido
   354×259 → 440×259; pedido 709×413 → 697×413. Centrado en (`x`, `y`).
-
-## "Agregá el tuyo" (`prompt_sticker_bundle_id`)
-
-```json
-{"type": "prompt", "prompt_type": "0", "text": "Test", "background_color": "#ffffffff",
- "custom_text_color": "#ffffffff", "is_sticker": true, "tap_state": 0,
- "tap_state_str_id": "prompt_sticker_bundle_id"}
-```
-
-- `width` y `height` se respetan, centrado: pedido 578×330 → 577×329.
-
-## Ubicación (`location_sticker`)
-
-```json
-{"type": "location", "meta_place_id": "586828136668334",
- "is_sticker": true, "tap_state": 0, "tap_state_str_id": "location_sticker_vibrant"}
-```
-
-Instagram la guarda (`story_locations`) pero no la dibuja (ver arriba).
-
-## Hora (`time_sticker_digital`)
-
-Solo `static_models`: `{x, y, z, width, height, rotation, scale_x, scale_y,
-str_id: "time_sticker_digital", sticker_type: "time"}`. Publicado por la API
-no se ve ni queda nada en la historia: la hora la dibuja la app en la imagen.
 
 ## Mención
 
