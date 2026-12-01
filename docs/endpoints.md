@@ -3,10 +3,39 @@
 Los requests de la app de Instagram para Android (446.0.0.0.17) que replica
 `lib/app-api.mjs`, en su versión mínima: lo que se probó que hace falta. Base:
 `https://i.instagram.com`. Los headers comunes (sesión, dispositivo) salen de
-la sesión importada; cada request agrega solo los suyos. Cómo capturar uno
+la sesión (ver Login); cada request agrega solo los suyos. Cómo capturar uno
 nuevo: [`research/README.md`](../research/README.md).
 
 Los bodies firmados son `signed_body=SIGNATURE.<json>` en urlencoded.
+
+## Login
+
+Lo hace `lib/login.mjs` (tool `authenticate`). Va por HTTP/2 (`node:http2`): por HTTP/1.1 el login respondió 429, y con
+`fetch`, que agrega `sec-fetch-mode`, Instagram responde 400 `SecFetch Policy
+violation` a los requests sin sesión.
+
+1. `POST /api/v1/launcher/mobileconfig/` sin sesión (`signed_body` con
+   `device_id`, `family_device_id`, `fetch_type: SYNC_FULL`...). Aunque
+   responda 400, trae los headers `ig-set-x-mid` (el `machine_id` del
+   dispositivo) e `ig-set-password-encryption-key-id` / `-pub-key` (PEM en
+   base64).
+2. La contraseña se cifra como `#PWD_INSTAGRAM:4:<unix>:<base64>`, con
+   `[1][key id][iv 12][largo RSA, 2 bytes LE][clave AES-256 cifrada con RSA
+   PKCS#1 v1.5][tag GCM 16][contraseña con AES-256-GCM, AAD = <unix>]`
+   (440 caracteres con una contraseña de 19).
+3. `POST /api/v1/bloks/async_action/com.bloks.www.bloks.caa.login.async.send_login_request/`
+   (urlencoded, sin firmar): `params` (JSON con `client_input_params`:
+   `contact_point` = usuario, `password`, `device_id`, `family_device_id`,
+   `machine_id`, `event_flow: login_manual`...; y `server_params`:
+   `credential_type: password`, `login_source: Login`, `qe_device_id`,
+   `waterfall_id`...), `bk_client_context` y `bloks_versioning_id`.
+   La respuesta es un payload de Bloks; adentro hay un literal JSON con
+   `login_response` (`logged_in_user`) y `headers`:
+   `IG-Set-Authorization` (`Bearer IGT:2:...`), `ig-set-ig-u-ds-user-id`,
+   `ig-set-ig-u-rur`, `x-ig-set-www-claim`.
+
+La app manda además `aac`, `ig_vetted_device_nonces`, las cuentas guardadas
+del teléfono y datos de la SIM; no hacen falta.
 
 ## Historia de foto
 

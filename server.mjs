@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // MCP para publicar historias de Instagram con la API interna de la app de
-// Android (lib/app-api.mjs). La sesión se importa de una captura hecha con
-// research/ (ver research/README.md); después no hace falta emulador ni
-// navegador.
+// Android (lib/app-api.mjs). La sesión sale de authenticate (usuario y
+// contraseña, lib/login.mjs): no hace falta emulador ni navegador.
 //
 // Datos en ~/.local/share/ig-mcp (o IG_MCP_HOME):
 //   sessions/<usuario>.json   headers de la app e ids del dispositivo (0600)
@@ -15,12 +14,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { homedir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, join, resolve } from 'node:path';
 import * as api from './lib/app-api.mjs';
+import { login } from './lib/login.mjs';
 
 const HOME = process.env.IG_MCP_HOME ?? join(homedir(), '.local/share/ig-mcp');
-const DEFAULT_CAPTURE = join(dirname(fileURLToPath(import.meta.url)), 'research/run/reqs.out');
 // IG_MCP_ACCOUNT fija la cuenta del proyecto (ver README).
 const PINNED = process.env.IG_MCP_ACCOUNT?.replace(/^@/, '') || null;
 
@@ -30,13 +28,13 @@ const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const localTime = (unix) => new Date(unix * 1000).toLocaleString('es-AR', {
   weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
 });
-const EXPIRED = 'Instagram rechazó la sesión (login_required): capturar una nueva con research/ e importarla con import_session.';
+const EXPIRED = 'Instagram rechazó la sesión (login_required): volver a entrar con authenticate (pedirle usuario y contraseña al usuario).';
 
 async function pickSession(account) {
   const wanted = account?.replace(/^@/, '') || PINNED;
   if (PINNED && account && wanted !== PINNED) return { error: `Este proyecto publica solo en @${PINNED} (IG_MCP_ACCOUNT).` };
   const all = await api.loadSessions(HOME);
-  if (!all.length) return { error: 'No hay sesiones: capturar una con research/ e importarla con import_session.' };
+  if (!all.length) return { error: 'No hay sesiones: entrar con authenticate (pedirle usuario y contraseña al usuario).' };
   if (wanted) {
     const s = all.find((x) => x.username === wanted);
     return s ? { session: s } : { error: `No hay sesión de @${wanted} (hay: ${all.map((x) => '@' + x.username).join(', ')}).` };
@@ -45,20 +43,22 @@ async function pickSession(account) {
   return { session: all[0] };
 }
 
-async function importSession({ capture_path }) {
-  const file = resolve(capture_path ?? DEFAULT_CAPTURE);
-  let captured;
-  try { captured = await readFile(file, 'utf8'); } catch { return fail(`No se pudo leer la captura ${file}.`); }
-  const r = await api.importSession(HOME, captured);
+async function authenticate({ username, password }) {
+  const user = username.trim().replace(/^@/, '');
+  if (PINNED && user !== PINNED) return fail(`Este proyecto usa solo @${PINNED} (IG_MCP_ACCOUNT).`);
+  const previous = (await api.loadSessions(HOME)).find((x) => x.username === user) ?? null;
+  let r;
+  try { r = await login({ username: user, password, previous }); } catch (e) { return fail(`No se pudo conectar con Instagram: ${e.message}`); }
   if (r.error) return fail(r.error);
-  const s = r.session;
-  if (PINNED && s.username !== PINNED) return fail(`La captura es de @${s.username}, pero este proyecto usa @${PINNED}. Se guardó igual, sin usarla acá.`);
-  return text(`Sesión de @${s.username} importada (capturada ${s.capturedAt ?? '?'}, dispositivo ${s.device?.manufacturer ?? '?'} ${s.device?.model ?? ''}).`);
+  const me = await api.userInfo(r.session);
+  if (me.error) return fail(`Instagram dio la sesión pero no la acepta: ${me.error}`);
+  await api.saveSession(HOME, r.session);
+  return text(`Sesión de @${r.session.username} guardada (${previous ? 'mismo dispositivo que la sesión anterior' : 'dispositivo nuevo'}). La contraseña no se guarda.`);
 }
 
 async function listAccounts() {
   const all = await api.loadSessions(HOME);
-  if (!all.length) return text('No hay sesiones: capturar una con research/ e importarla con import_session.');
+  if (!all.length) return text('No hay sesiones: entrar con authenticate (pedirle usuario y contraseña al usuario).');
   const lines = [];
   for (const s of all) {
     const me = await api.userInfo(s);
@@ -188,23 +188,24 @@ Qué se puede hacer:
 
 Qué no se puede: otros stickers (link, mención, ubicación...), programar, leer respuestas, publicar en el feed o reels.
 
-Flujo típico: (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
+Flujo típico: (0) authenticate si no hay sesión; (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
 
 Documentación: README.md (capacidades, tools, ejemplos), docs/stickers/<tipo>.md (qué es cada sticker, cómo se ve, propiedades y cómo ocupa el slot: question, poll, slider, countdown, music) y docs/endpoints.md (los requests).
 
-Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si una tool dice que la sesión venció, hay que capturar una nueva (research/README.md) e importarla con import_session; eso lo hace una persona.`;
+Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si no hay sesión o una tool dice que venció: pedirle usuario y contraseña al usuario y llamar a authenticate (un intento; si falla, mostrar el motivo y esperar al usuario).`;
 
-const server = new McpServer({ name: 'ig-mcp', version: '0.4.0' }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: 'ig-mcp', version: '0.5.0' }, { instructions: INSTRUCTIONS });
 
-server.registerTool('import_session', {
-  description: 'Importa la sesión de la app de Instagram desde una captura del entorno de research/ (por defecto research/run/reqs.out) y la guarda por usuario. Solo hace falta la primera vez o cuando otra tool diga que la sesión venció; la captura la hace una persona con el emulador (research/README.md). Devuelve el usuario importado; nunca tokens.',
+server.registerTool('authenticate', {
+  description: 'Inicia sesión en Instagram con usuario y contraseña, como la app de Android, y guarda la sesión de esa cuenta (reemplaza la anterior). Hace falta la primera vez y cuando otra tool diga que la sesión venció. Pedirle usuario y contraseña al usuario; no inventarlos ni reintentar con otros: cada intento fallido cuenta para Instagram. La contraseña no se guarda. Si Instagram pide confirmar el inicio de sesión, el usuario lo aprueba en su teléfono y se reintenta. No soporta verificación en dos pasos.',
   inputSchema: {
-    capture_path: z.string().optional().describe('Ruta a la captura (salida de research/bin/capture.sh). Por defecto research/run/reqs.out'),
+    username: z.string().describe('Usuario de Instagram (con o sin @)'),
+    password: z.string().describe('Contraseña de la cuenta'),
   },
-}, importSession);
+}, authenticate);
 
 server.registerTool('list_accounts', {
-  description: 'Lista las cuentas con sesión importada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
+  description: 'Lista las cuentas con sesión guardada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
   inputSchema: {},
 }, listAccounts);
 

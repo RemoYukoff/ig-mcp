@@ -2,9 +2,8 @@
 
 Cómo se sacan los requests de la app de Instagram para Android que replica el
 MCP: un emulador con root, Instagram instalado y Frida enganchado al cifrado
-de la app. Sirve para dos cosas:
+de la app. Sirve para:
 
-- **Sacar la sesión** que usa el MCP (`import_session`).
 - **Encontrar endpoints nuevos** (sticker de link, música, encuesta, video...):
   se hace la acción a mano en la app y se lee el request.
 
@@ -194,15 +193,6 @@ Después se publica `grid.png` para Mejores amigos con el sticker en
 `slot: [120, 260, 600, 307, -6]` y se mide la captura del teléfono contra la
 grilla (en el teléfono la historia ocupa todo el ancho: la escala es ancho de
 pantalla / 1080).
-
-## Sesión para el MCP
-
-Con la sesión de la cuenta iniciada en el emulador, capturar cualquier cosa
-(abrir el feed alcanza) y correr la tool `import_session`: toma los headers
-del último request autenticado de `research/run/reqs.out`, comprueba que
-Instagram los acepte y los guarda en
-`~/.local/share/ig-mcp/sessions/<usuario>.json` (0600). Después el MCP no
-necesita el emulador.
 
 ## Pantalla gris al arrancar
 

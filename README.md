@@ -20,6 +20,8 @@ replicados directo contra `i.instagram.com`. No usa navegador ni emulador.
 | Sticker de deslizador con emoji | ✅ | `upload_story.slider` |
 | Sticker de cuenta regresiva | ✅ | `upload_story.countdown` |
 | Música del catálogo de Instagram (hasta 45 s) | ✅ | `search_music` + `upload_story.music` |
+| Iniciar sesión con usuario y contraseña | ✅ | `authenticate` |
+| Verificación en dos pasos (código) | ❌ | no implementado |
 | Ver las historias activas | ✅ | `list_stories` |
 | Borrar una historia | ✅ | `delete_story` |
 | Tarjeta visible de la canción | ➖ | Instagram no la dibuja: dibujarla en la imagen si se quiere |
@@ -39,10 +41,10 @@ Lo que falta: [`TODO.md`](TODO.md).
 | `list_stories` | Confirmar una publicación u obtener ids | una línea por historia activa: hora, público, foto/video, canción, id, preguntas |
 | `delete_story` | Borrar una historia por id | confirmación |
 | `list_accounts` | Saber qué cuentas hay y si la sesión sigue viva | una línea por cuenta |
-| `import_session` | Cargar la sesión de una cuenta (lo prepara una persona) | usuario importado |
+| `authenticate` | Iniciar sesión con usuario y contraseña (la primera vez o cuando la sesión vence) | usuario con sesión guardada |
 
 `account` es opcional en todas: hace falta solo con más de una cuenta
-importada, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
+con sesión, salvo que el proyecto fije una con `IG_MCP_ACCOUNT`.
 
 ## Stickers: el `slot`
 
@@ -111,8 +113,9 @@ Video con cuenta regresiva:
 - `delete_story` es irreversible: pedir OK, salvo pruebas propias en
   Mejores amigos.
 - No dibujar en la imagen los stickers interactivos: los dibuja Instagram.
-- Si una tool dice que la sesión venció, avisar: renovarla necesita a una
-  persona con el emulador ([`research/README.md`](research/README.md)).
+- Si no hay sesión o una tool dice que venció: pedirle usuario y contraseña
+  al usuario y llamar a `authenticate`. Un intento: si falla, mostrar el
+  motivo y esperar (cada intento fallido cuenta para Instagram).
 
 ## Instalación
 
@@ -124,10 +127,9 @@ cd ig-mcp && npm install
 claude mcp add --scope user ig-mcp -- node "$PWD/server.mjs"
 ```
 
-Para la sesión hace falta, una vez, el entorno de [`research/`](research/README.md):
-iniciar sesión en la app dentro del emulador, capturar y correr
-`import_session`. Después el MCP no usa el emulador. El mismo entorno sirve
-para encontrar endpoints nuevos.
+La sesión se saca con la tool `authenticate` (usuario y contraseña de la
+cuenta). El entorno de [`research/`](research/README.md) (emulador con Frida)
+es solo para encontrar endpoints nuevos: el MCP no lo usa.
 
 ## Una cuenta por proyecto
 
@@ -151,10 +153,11 @@ mismo nombre de server; pisa al de usuario y las tools usan solo esa cuenta:
 `~/.local/share/ig-mcp/` (o `IG_MCP_HOME`):
 
 - `sessions/<usuario>.json` (0600): headers de la app (incluido el token
-  `authorization`), ids del dispositivo, foto de perfil y fecha de captura.
+  `authorization`), ids del dispositivo, foto de perfil y fecha del login. La contraseña no se
+  guarda.
 
 El MCP nunca devuelve tokens. Si Instagram cierra la sesión, las tools lo
-dicen: capturar de nuevo e importar.
+dicen: volver a entrar con `authenticate`.
 
 ## Variables
 
@@ -165,5 +168,10 @@ dicen: capturar de nuevo e importar.
 
 ## Límites
 
-- La sesión es la de un dispositivo (el emulador): si Instagram la invalida o
-  cambian los headers que exige, hay que volver a capturar.
+- La sesión es la de un dispositivo: el primer `authenticate` de una cuenta
+  declara un teléfono nuevo (Pixel 7) y los siguientes reusan sus ids. Si la
+  cuenta cierra sesión en todos los dispositivos, o Instagram la invalida, hay
+  que volver a entrar.
+- Sin verificación en dos pasos: con 2FA activado `authenticate` falla.
+- Si Instagram cambia los headers o el login de la app, hay que volver a
+  capturarlos con `research/`.
