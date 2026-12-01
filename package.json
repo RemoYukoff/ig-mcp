@@ -1,10 +1,12 @@
 {
   "name": "ig-mcp",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "MCP para publicar historias de Instagram con la API interna de la app de Android (Mejores amigos, sticker de pregunta), más el entorno con Frida para capturar sus requests",
-  "bin": { "ig-mcp": "server.mjs" },
+  "description": "MCP para publicar historias de Instagram con la API interna de la app de Android (foto o video, Mejores amigos, stickers de pregunta, encuesta, deslizador y cuenta regresiva, música), más el entorno con Frida para capturar sus requests",
+  "bin": {
+    "ig-mcp": "server.mjs"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
     "zod": "^3.25.0"
