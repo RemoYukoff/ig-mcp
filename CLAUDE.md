@@ -15,6 +15,11 @@ Android (`server.mjs` + `lib/app-api.mjs`). Qué hace y cómo se usa:
 - **Nunca mostrar ni devolver tokens**: `research/run/reqs.out` y
   `~/.local/share/ig-mcp/sessions/` tienen el `authorization` de la cuenta. Al
   mostrar headers, taparlos.
-- **Los stickers los dibuja Instagram**: no dibujarlos en la imagen. Para
-  ubicar uno nuevo, medirlo con una imagen de calibración
-  ([`docs/STICKERS.md`](docs/STICKERS.md)).
+- **Los stickers interactivos los dibuja Instagram**: no dibujarlos en la
+  imagen. Para ubicar uno nuevo, medirlo con una imagen de calibración
+  ([`docs/STICKERS.md`](docs/STICKERS.md)). La tarjeta de la música no la
+  dibuja nadie: es libre.
+- **La documentación es para agentes**: las descripciones de las tools, las
+  `instructions` del servidor (`server.mjs`) y el `README.md` tienen que
+  alcanzar para usar todo sin leer el código. Al sumar algo, actualizar la
+  tabla "Qué se puede hacer" del README y la descripción de la tool.

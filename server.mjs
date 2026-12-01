@@ -176,73 +176,99 @@ async function listStories({ account }) {
 }
 
 const SLOT = z.array(z.number()).min(4).max(5);
-const SLOT_DOC = 'Hueco del diseño en px de 1080×1920: [left, top, ancho, alto, grados], como el div del HTML.';
+const SLOT_DOC = 'Dónde va el sticker: [left, top, ancho, alto, grados] en px de la historia (1080×1920), como un div con transform: rotate() (grados horarios alrededor del centro). Si el diseño es HTML, son los valores del div que marca el hueco.';
 
-const server = new McpServer({ name: 'ig-mcp', version: '0.4.0' });
+const INSTRUCTIONS = `ig-mcp publica historias de Instagram con la API privada de la app de Android, sin navegador ni emulador.
+
+Qué se puede hacer:
+- Publicar una foto (.png/.jpg) o un video (.mp4/.mov, hasta 60 s), 1080×1920, para todos (audience "public") o solo para Mejores amigos ("besties"). Se publica en el momento: no hay programación.
+- Agregar stickers interactivos que dibuja Instagram, combinables en la misma historia: pregunta (question), encuesta de 2 a 4 opciones (poll), deslizador con emoji (slider), cuenta regresiva (countdown). Cada uno va en un hueco (slot) en px; la imagen va limpia, sin dibujar el sticker.
+- Poner una canción del catálogo de Instagram (music): buscarla con search_music y pasar su id. Suena y la historia muestra "artista · canción" arriba. Instagram no dibuja tarjeta de la canción: si se quiere una, va dibujada en la imagen.
+- Listar las historias activas (list_stories) y borrarlas (delete_story).
+
+Qué no se puede (todavía): sticker de link, mención, ubicación, hora, programar, leer respuestas, publicar en el feed o reels.
+
+Flujo típico: (1) list_accounts si no se sabe qué cuenta; (2) search_music si lleva música; (3) upload_story con audience "besties" para probar; (4) list_stories para confirmar; (5) recién con OK del usuario, upload_story con audience "public".
+
+Reglas: publicar para todos y borrar historias ajenas a la prueba son acciones visibles o irreversibles: pedir OK al usuario. Las pruebas van a "besties". Si una tool dice que la sesión venció, hay que capturar una nueva (research/README.md) e importarla con import_session; eso lo hace una persona.`;
+
+const server = new McpServer({ name: 'ig-mcp', version: '0.4.0' }, { instructions: INSTRUCTIONS });
 
 server.registerTool('import_session', {
-  description: 'Importa la sesión de la app de Instagram desde una captura de research/ (por defecto research/run/reqs.out): toma los headers del último request autenticado, comprueba que funcione y la guarda por usuario. Correrla después de capturar con la sesión iniciada en el emulador, o cuando otra tool diga que la sesión venció. No devuelve tokens.',
+  description: 'Importa la sesión de la app de Instagram desde una captura del entorno de research/ (por defecto research/run/reqs.out) y la guarda por usuario. Solo hace falta la primera vez o cuando otra tool diga que la sesión venció; la captura la hace una persona con el emulador (research/README.md). Devuelve el usuario importado; nunca tokens.',
   inputSchema: {
-    capture_path: z.string().optional().describe('Ruta a la salida de research/bin/capture.sh. Por defecto research/run/reqs.out'),
+    capture_path: z.string().optional().describe('Ruta a la captura (salida de research/bin/capture.sh). Por defecto research/run/reqs.out'),
   },
 }, importSession);
 
 server.registerTool('list_accounts', {
-  description: 'Lista las cuentas con sesión importada y si Instagram todavía la acepta. No devuelve tokens.',
+  description: 'Lista las cuentas con sesión importada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
   inputSchema: {},
 }, listAccounts);
 
 server.registerTool('upload_story', {
-  description: 'Publica ya una imagen (.png o .jpg) o un video (.mp4/.mov, hasta 60 s), 1080×1920, como historia de Instagram por la API de la app. audience "besties" la publica solo para Mejores amigos (para pruebas). question, poll, slider y countdown agregan esos stickers de Instagram (se pueden combinar); los dibuja Instagram en el hueco slot: la imagen va limpia. Publicar es visible: pedir OK al usuario antes de publicar para todos.',
+  description: `Publica ya una historia de Instagram. Devuelve el id de la historia.
+
+Archivo: foto .png/.jpg o video .mp4/.mov (hasta 60 s; con música hasta 45 s), pensado para 1080×1920. Ruta absoluta.
+
+Stickers (opcionales, combinables, uno de cada tipo): question, poll, slider, countdown. Los dibuja Instagram en el slot: la imagen tiene que ir limpia, sin el sticker dibujado. Cómo encaja cada uno en el slot:
+- question: ancho exacto del slot; el alto lo decide Instagram según las líneas del texto (~0,51 × ancho con una línea) y queda centrado en el slot. Un círculo con la foto de perfil sobresale ~54 px arriba de la tarjeta.
+- poll: llena el slot entero (ancho y alto), con 2 a 4 opciones.
+- slider: llena el slot entero; su forma natural es ~2,1 : 1.
+- countdown: proporción fija ~1,695 : 1; queda lo más grande que entra en el slot, centrada.
+
+Música (music): id de search_music y start_ms. Reemplaza todo el audio del video (el sonido original se pierde). Dura lo que dura la historia: con video, el largo del video; con foto, duration_ms (el MCP arma un video con la foto fija). Si start_ms + duración pasa el final de la canción, el resto queda mudo. No dibuja tarjeta: la canción aparece arriba, junto al nombre de la cuenta.
+
+audience "besties" (Mejores amigos) para probar; "public" es visible para todos los seguidores: pedir OK al usuario antes.`,
   inputSchema: {
-    path: z.string().describe('Ruta absoluta a la imagen'),
-    account: z.string().optional().describe('Usuario de Instagram (con o sin @). Opcional si el proyecto fija IG_MCP_ACCOUNT o si hay una sola sesión'),
-    audience: z.enum(['public', 'besties']).default('public').describe('public: todos los seguidores; besties: Mejores amigos'),
+    path: z.string().describe('Ruta absoluta a la foto (.png/.jpg) o al video (.mp4/.mov)'),
+    account: z.string().optional().describe('Usuario de Instagram (con o sin @). Opcional si hay una sola sesión o si el proyecto fija IG_MCP_ACCOUNT'),
+    audience: z.enum(['public', 'besties']).default('public').describe('"public": todos los seguidores (pedir OK). "besties": solo Mejores amigos, para pruebas'),
     question: z.object({
-      text: z.string().min(1).describe('La pregunta'),
-      slot: SLOT.describe(SLOT_DOC + ' La tarjeta blanca queda centrada ahí con ese ancho; el alto lo pone Instagram según las líneas del texto (~0,51 × ancho con una línea)'),
-    }).optional().describe('Sticker de pregunta'),
+      text: z.string().min(1).describe('La pregunta que muestra el sticker'),
+      slot: SLOT.describe(SLOT_DOC + ' La tarjeta blanca toma ese ancho y queda centrada; el alto sale del texto'),
+    }).optional().describe('Sticker de pregunta: los seguidores responden con texto'),
     poll: z.object({
       question: z.string().describe('Título de la encuesta'),
-      options: z.array(z.string().min(1)).min(2).max(4).describe('Opciones (2 a 4)'),
-      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero con 2 a 4 opciones (las opciones se acomodan al alto)'),
-    }).optional().describe('Sticker de encuesta'),
+      options: z.array(z.string().min(1)).min(2).max(4).describe('Opciones, de 2 a 4'),
+      slot: SLOT.describe(SLOT_DOC + ' La encuesta llena el slot; las opciones se acomodan al alto'),
+    }).optional().describe('Sticker de encuesta: los seguidores votan una opción'),
     slider: z.object({
       question: z.string().describe('Texto arriba del deslizador'),
-      emoji: z.string().default('😍').describe('Emoji del deslizador'),
-      slot: SLOT.describe(SLOT_DOC + ' Ocupa el hueco entero; forma natural ~2,1 : 1'),
-    }).optional().describe('Sticker de deslizador con emoji'),
+      emoji: z.string().default('😍').describe('Un emoji, el que se desliza'),
+      slot: SLOT.describe(SLOT_DOC + ' Llena el slot; queda mejor con proporción ~2,1 : 1'),
+    }).optional().describe('Sticker de deslizador con emoji: los seguidores puntúan deslizando'),
     countdown: z.object({
       text: z.string().min(1).describe('Título de la cuenta regresiva'),
-      end: z.string().describe('Fecha y hora de fin, ISO 8601 con zona (ej. 2026-12-24T21:00:00-03:00)'),
-      slot: SLOT.describe(SLOT_DOC + ' Tiene proporción fija ~1,695 : 1: queda lo más grande que entra en el hueco, centrada'),
-    }).optional().describe('Sticker de cuenta regresiva'),
+      end: z.string().describe('Fin, ISO 8601 con zona horaria (ej. 2026-12-24T21:00:00-03:00). Tiene que ser futuro'),
+      slot: SLOT.describe(SLOT_DOC + ' Proporción fija ~1,695 : 1: queda lo más grande que entra, centrada'),
+    }).optional().describe('Sticker de cuenta regresiva hasta una fecha'),
     music: z.object({
-      id: z.string().describe('id de la canción (de search_music)'),
-      start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms (search_music sugiere destacados). Si start_ms + duración pasa el final de la canción, el resto queda mudo'),
-      duration_ms: z.number().int().min(1000).max(45000).optional().describe('Solo con foto: cuánto dura la historia y la canción (por defecto 15000, máximo 45000). Con video manda el largo del video, que con música puede durar hasta 45 s'),
-    }).optional().describe('Canción del catálogo de Instagram. Reemplaza el audio del video. Con una foto el MCP arma un video de duration_ms. Instagram no dibuja tarjeta de la canción: la historia la muestra arriba, junto al nombre'),
+      id: z.string().describe('id de la canción, de search_music'),
+      start_ms: z.number().int().min(0).default(0).describe('Desde qué momento de la canción suena, en ms. search_music da los destacados que sugiere Instagram'),
+      duration_ms: z.number().int().min(1000).max(45000).optional().describe('Solo con foto: cuánto dura la historia y la canción, en ms (por defecto 15000, máximo 45000). Con video se usa el largo del video'),
+    }).optional().describe('Canción del catálogo de Instagram (ver search_music). Reemplaza el audio del video'),
   },
 }, uploadStory);
 
 server.registerTool('search_music', {
-  description: 'Busca canciones en el catálogo de música de Instagram (el del sticker de música). Devuelve título, artista, duración, id (para upload_story.music) y los momentos destacados que sugiere Instagram para empezar.',
+  description: 'Busca canciones en el catálogo de música de Instagram (el mismo del sticker de música de la app). Devuelve hasta 15 resultados: título — artista · duración · explícita · id · destacados (momentos que sugiere Instagram para empezar, en m:ss). Pasar el id y un destacado (en ms) a upload_story.music. No publica nada.',
   inputSchema: {
-    query: z.string().min(1).describe('Canción, artista o palabras'),
+    query: z.string().min(1).describe('Canción, artista o palabras (ej. "gorillaz feel good")'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
 }, searchMusic);
 
 server.registerTool('delete_story', {
-  description: 'Borra una historia activa de la cuenta (id de list_stories). No se puede deshacer: pedir OK al usuario, salvo pruebas propias en Mejores amigos.',
+  description: 'Borra una historia activa de la cuenta, por su id (de list_stories o de upload_story). Irreversible: pedir OK al usuario, salvo que sea una prueba que el propio agente publicó en Mejores amigos.',
   inputSchema: {
-    id: z.string().describe('id de la historia (de list_stories)'),
+    id: z.string().describe('id de la historia'),
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },
 }, deleteStory);
 
 server.registerTool('list_stories', {
-  description: 'Las historias activas de la cuenta: hora, público (pública o Mejores amigos), id y preguntas de sus stickers. Sirve para confirmar una publicación. No publica nada.',
+  description: 'Historias activas de la cuenta (las de las últimas 24 h), una por línea: hora · público (pública o Mejores amigos) · foto o video y duración · canción · id · preguntas. Usarla para confirmar una publicación o para obtener ids. No publica nada.',
   inputSchema: {
     account: z.string().optional().describe('Usuario de Instagram (con o sin @)'),
   },

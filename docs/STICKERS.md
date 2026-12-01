@@ -1,5 +1,9 @@
 # Stickers en configure_to_story
 
+Referencia técnica: qué manda el MCP y cómo lo interpreta Instagram, medido.
+Para usar los stickers alcanza con el `README.md` (sección "Stickers: el
+`slot`") y la descripción de `upload_story`.
+
 Los stickers van en el body de `configure_to_story` como listas JSON:
 
 - `tap_models`: los stickers interactivos (la parte que se toca).
@@ -76,6 +80,8 @@ deslizador salió con el texto espejado.
 - `is_multi_option_poll` va siempre en `true`, también con 2 opciones: en
   `false` Instagram dibuja la encuesta vieja (dos mitades con los textos
   grandes, "PIZZA | SUSHI"), que ignora la caja y sale mucho más grande.
+  Ese estilo ya no está en el editor de la app: solo se consigue por la API.
+  No está medido ni expuesto en el MCP (ver `TODO.md`).
 - `slot` → la caja es el hueco tal cual.
 
 ## Deslizador con emoji (`emoji_slider_<emoji>`)
