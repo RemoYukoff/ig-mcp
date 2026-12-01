@@ -20,7 +20,7 @@ replicados directo contra `i.instagram.com`. No usa navegador ni emulador.
 | Sticker de deslizador con emoji | ✅ | `upload_story.slider` |
 | Sticker de cuenta regresiva | ✅ | `upload_story.countdown` |
 | Música del catálogo de Instagram (hasta 45 s) | ✅ | `search_music` + `upload_story.music` |
-| Iniciar sesión con usuario y contraseña (página local, sin pasar por el chat) | ✅ | `authenticate` |
+| Iniciar sesión con usuario y contraseña (página local, sin pasar por el chat) | ✅ | `authenticate` o `/ig-mcp:login` |
 | Verificación en dos pasos (código) | ❌ | no implementado |
 | Ver las historias activas | ✅ | `list_stories` |
 | Borrar una historia | ✅ | `delete_story` |
@@ -128,7 +128,9 @@ cd ig-mcp && npm install
 claude mcp add --scope user ig-mcp -- node "$PWD/server.mjs"
 ```
 
-La sesión se saca con la tool `authenticate`: abre en el navegador una página
+La sesión se saca con la tool `authenticate` (o con el comando
+`/ig-mcp:login [cuenta]` en Claude Code, que es un prompt del MCP que la
+llama): abre en el navegador una página
 local (`127.0.0.1`, con un token en la URL) donde se escriben usuario y
 contraseña; la contraseña va directo a Instagram y no pasa por el agente. El entorno de [`research/`](research/README.md) (emulador con Frida)
 es solo para encontrar endpoints nuevos: el MCP no lo usa.

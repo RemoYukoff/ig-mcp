@@ -241,6 +241,22 @@ server.registerTool('authenticate', {
   },
 }, authenticate);
 
+// En Claude Code aparece como el comando /ig-mcp:login [cuenta].
+server.registerPrompt('login', {
+  description: 'Iniciar sesión en Instagram (o cambiar de cuenta): abre la página local de login',
+  argsSchema: {
+    account: z.string().optional().describe('Usuario a precargar (opcional)'),
+  },
+}, ({ account }) => ({
+  messages: [{
+    role: 'user',
+    content: {
+      type: 'text',
+      text: `Llamá a la tool authenticate de ig-mcp${account ? ` con account "${account}"` : ''}. Avisame que se abrió la página de login en el navegador para que escriba usuario y contraseña ahí, y después decime con qué cuenta quedó la sesión.`,
+    },
+  }],
+}));
+
 server.registerTool('list_accounts', {
   description: 'Lista las cuentas con sesión guardada y si Instagram todavía la acepta ("sesión ok" / "sesión vencida"). Usarla para saber qué valor pasar en account o para diagnosticar errores de sesión. No publica nada ni devuelve tokens.',
   inputSchema: {},
